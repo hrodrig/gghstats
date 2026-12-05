@@ -68,19 +68,21 @@ func cmdMCP(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	switch t {
+	return serveMCPTransport(ctx, srv, t, *addr, *token)
+}
+
+func serveMCPTransport(ctx context.Context, srv *server.MCPServer, transport, addr, token string) error {
+	switch transport {
 	case "stdio":
 		return server.ServeStdio(srv, server.WithStdioContextFunc(func(c context.Context) context.Context {
 			return ctx
 		}))
 	case "sse":
-		sseSrv := server.NewSSEServer(srv)
-		return serveMCPHTTP(ctx, *addr, *token, sseSrv)
+		return serveMCPHTTP(ctx, addr, token, server.NewSSEServer(srv))
 	case "http":
-		httpSrv := server.NewStreamableHTTPServer(srv)
-		return serveMCPHTTP(ctx, *addr, *token, httpSrv)
+		return serveMCPHTTP(ctx, addr, token, server.NewStreamableHTTPServer(srv))
 	default:
-		return fmt.Errorf("unsupported transport %q", t)
+		return fmt.Errorf("unsupported transport %q", transport)
 	}
 }
 
@@ -153,8 +155,14 @@ func newMCPServer(st *store.Store, readWrite bool) *server.MCPServer {
 		version.Version,
 		server.WithToolCapabilities(false),
 	)
+	registerMCPReadOnlyTools(srv, st)
+	if readWrite {
+		registerMCPReadWriteTools(srv, st)
+	}
+	return srv
+}
 
-	// Read-only tools (always registered)
+func registerMCPReadOnlyTools(srv *server.MCPServer, st *store.Store) {
 	srv.AddTool(
 		mcp.NewTool("list_tracked_repos",
 			mcp.WithDescription("List all tracked repositories with aggregated traffic totals."),
@@ -269,9 +277,10 @@ func newMCPServer(st *store.Store, readWrite bool) *server.MCPServer {
 			return jsonToolResult(featured)
 		},
 	)
+}
 
-	if readWrite {
-		srv.AddTool(
+func registerMCPReadWriteTools(srv *server.MCPServer, st *store.Store) {
+	srv.AddTool(
 			mcp.NewTool("add_featured_repo",
 				mcp.WithDescription("Add a repository to the Featured showcase."),
 				mcp.WithString("repo", mcp.Required(), mcp.Description("Repository in owner/name format.")),
@@ -324,9 +333,27 @@ func newMCPServer(st *store.Store, readWrite bool) *server.MCPServer {
 				return jsonToolResult(map[string]any{"repo": repo, "added": true})
 			},
 		)
-	}
+}
 
-	return srv
+func wrapMCPHandler(cfg serveConfig, db *store.Store, base http.Handler) (http.Handler, error) {
+	if !cfg.MCPEnabled {
+		return base, nil
+	}
+	m := strings.ToLower(strings.TrimSpace(cfg.MCPMode))
+	if m != "ro" && m != "rw" {
+		return nil, fmt.Errorf("invalid --mcp-mode %q: must be ro or rw", cfg.MCPMode)
+	}
+	if m == "rw" && !isLoopbackAddr(cfg.Host) && strings.TrimSpace(cfg.MCPToken) == "" {
+		return nil, fmt.Errorf("refusing to enable rw /mcp on non-loopback host %q without --mcp-token", cfg.Host)
+	}
+	mcpHandler := newMCPHTTPHandler(db, m == "rw", cfg.MCPToken)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/mcp/") {
+			mcpHandler.ServeHTTP(w, r)
+			return
+		}
+		base.ServeHTTP(w, r)
+	}), nil
 }
 
 func defaultDateRange(from, to string) (string, string) {

@@ -358,23 +358,9 @@ func runServe(args []string) error {
 
 	startCollector(cfg)
 
-	if cfg.MCPEnabled {
-		m := strings.ToLower(strings.TrimSpace(cfg.MCPMode))
-		if m != "ro" && m != "rw" {
-			return fmt.Errorf("invalid --mcp-mode %q: must be ro or rw", cfg.MCPMode)
-		}
-		if m == "rw" && !isLoopbackAddr(cfg.Host) && strings.TrimSpace(cfg.MCPToken) == "" {
-			return fmt.Errorf("refusing to enable rw /mcp on non-loopback host %q without --mcp-token", cfg.Host)
-		}
-		mcpHandler := newMCPHTTPHandler(db, m == "rw", cfg.MCPToken)
-		base := handler
-		handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/mcp/") {
-				mcpHandler.ServeHTTP(w, r)
-				return
-			}
-			base.ServeHTTP(w, r)
-		})
+	handler, err = wrapMCPHandler(cfg, db, handler)
+	if err != nil {
+		return err
 	}
 
 	addr := cfg.Host + ":" + cfg.Port
