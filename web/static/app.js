@@ -23,7 +23,10 @@ function syncChartReducedMotion() {
   if (typeof Chart === 'undefined' || !window.matchMedia) return;
   const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
   const apply = () => {
-    Chart.defaults.animation = mq.matches ? false : undefined;
+    // Chart.js 4.4.x resolves animations via Object.keys(defaults.animation).
+    // `undefined` (or deleting the key) throws and leaves canvases blank — use
+    // boolean true/false only (regression in v1.7.x reduced-motion helper).
+    Chart.defaults.animation = !mq.matches;
   };
   apply();
   if (typeof mq.addEventListener === 'function') {
@@ -515,8 +518,8 @@ function renderH2HLineChart(canvasId, labels, seriesA, seriesB, labelA, labelB, 
       data: dataA,
       borderColor: c.primary,
       backgroundColor: 'transparent',
-      pointStyle: showPoints ? 'circle' : false,
       pointRadius: showPoints ? 3 : 0,
+      pointStyle: 'circle',
       pointHoverRadius: showPoints ? 4 : 0,
       tension: 0.15,
       borderWidth: 2,
@@ -528,8 +531,8 @@ function renderH2HLineChart(canvasId, labels, seriesA, seriesB, labelA, labelB, 
       data: dataB,
       borderColor: c.info,
       backgroundColor: 'transparent',
-      pointStyle: showPoints ? 'circle' : false,
       pointRadius: showPoints ? 3 : 0,
+      pointStyle: 'circle',
       pointHoverRadius: showPoints ? 4 : 0,
       tension: 0.15,
       borderWidth: 2,
@@ -635,7 +638,8 @@ function renderIndexClonesOverTime(canvasId, data) {
           data: data.map(d => d.count),
           borderColor: c.primary,
           backgroundColor: 'transparent',
-          pointStyle: false,
+          pointRadius: 0,
+          pointStyle: 'circle',
           tension: 0.1,
           borderWidth: 2
         },
@@ -644,7 +648,8 @@ function renderIndexClonesOverTime(canvasId, data) {
           data: data.map(d => d.uniques),
           borderColor: c.info,
           backgroundColor: 'transparent',
-          pointStyle: false,
+          pointRadius: 0,
+          pointStyle: 'circle',
           tension: 0.1,
           borderWidth: 2
         }
@@ -1293,7 +1298,8 @@ function renderStars(canvasId, data, chartLabel, starsKPI) {
         data: points,
         borderColor: c.primary,
         backgroundColor: 'transparent',
-        pointStyle: false,
+        pointRadius: 0,
+        pointStyle: 'circle',
         tension: 0.1,
         borderWidth: 2
       }]
