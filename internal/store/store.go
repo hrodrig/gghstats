@@ -83,6 +83,7 @@ func (s *Store) migrate() error {
 		migrateV6,
 		migrateV7,
 		migrateV8,
+		migrateV9,
 	}
 
 	var current int
@@ -295,6 +296,66 @@ func migrateV8(db *sql.DB) error {
 		return err
 	}
 	return nil
+}
+
+// migrateV9 adds stable numeric GitHub repository_id tracking and an alias
+// table for rename/transfer continuity (#86). Restart-safe and additive-only.
+func migrateV9(db *sql.DB) error {
+	var exists int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('repos') WHERE name='github_id'`).Scan(&exists); err != nil {
+		return err
+	}
+	if exists == 0 {
+		if _, err := db.Exec(`ALTER TABLE repos ADD COLUMN github_id INTEGER`); err != nil {
+			return err
+		}
+	}
+	if _, err := db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS repos_github_id_idx ON repos(github_id) WHERE github_id IS NOT NULL`); err != nil {
+		return err
+	}
+	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS repo_aliases (
+		alias TEXT PRIMARY KEY,
+		repo TEXT NOT NULL,
+		github_id INTEGER,
+		created_at TEXT NOT NULL
+	)`)
+	return err
+}
+
+// SetRepoGitHubID records the stable numeric GitHub repository ID for a repo.
+func (s *Store) SetRepoGitHubID(repo string, githubID int64) error {
+	if githubID <= 0 {
+		return nil
+	}
+	_, err := s.db.Exec(`UPDATE repos SET github_id = ? WHERE name = ?`, githubID, repo)
+	return err
+}
+
+// RecordRepoAlias records an old owner/name -> current owner/name mapping.
+func (s *Store) RecordRepoAlias(oldName, newName string, githubID int64) error {
+	if oldName == "" || newName == "" || oldName == newName {
+		return nil
+	}
+	_, err := s.db.Exec(
+		`INSERT INTO repo_aliases (alias, repo, github_id, created_at)
+		 VALUES (?, ?, ?, ?)
+		 ON CONFLICT(alias) DO UPDATE SET repo = excluded.repo, github_id = excluded.github_id`,
+		oldName, newName, githubID, time.Now().UTC().Format(time.RFC3339),
+	)
+	return err
+}
+
+// ResolveRepoAlias returns the current canonical repo name for a known alias.
+func (s *Store) ResolveRepoAlias(name string) (string, bool, error) {
+	var canonical string
+	err := s.db.QueryRow(`SELECT repo FROM repo_aliases WHERE alias = ?`, name).Scan(&canonical)
+	if err == sql.ErrNoRows {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return canonical, true, nil
 }
 
 // --- Upsert methods ---
