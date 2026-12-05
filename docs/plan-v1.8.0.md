@@ -11,7 +11,7 @@ Parent: [ROADMAP.md](../ROADMAP.md) · Spec: [SPEC.md](../SPEC.md) · Prior band
 | Track | Issue | Goal |
 |-------|-------|------|
 | **Upstream stale / write-guard** | [#80](https://github.com/hrodrig/gghstats/issues/80) | Complete remaining items from #80 (partially resolved: `upstream_stale` detection + banner landed; finish remaining write-guard / alert / edge-case items). |
-| **Multi-account / identity follow-ups** | [#86](https://github.com/hrodrig/gghstats/issues/86) | Optional multi-token / multi-account support and any `migrateV10` cleanup deferred from v1.7.0. |
+| **Multi-account / identity follow-ups** | [#194](https://github.com/hrodrig/gghstats/issues/194) (ex-#86) | Optional multi-token / multi-account support and any `migrateV10` cleanup deferred from v1.7.0. |
 
 ---
 
@@ -30,5 +30,5 @@ These are **not** release blockers for v1.7.1; track them here unless they land 
 ## Exit criteria
 
 - [ ] #80 remaining items closed or explicitly deferred with rationale
-- [ ] #86 follow-ups (multi-token / `migrateV10`) scoped, or moved to a later band
+- [ ] #194 follow-ups (multi-token / `migrateV10`; spun from #86) scoped, or moved to a later band
 - [ ] `plan ↔ ROADMAP ↔ SPEC ↔ CHANGELOG` in lockstep
