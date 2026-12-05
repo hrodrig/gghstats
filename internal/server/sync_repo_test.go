@@ -13,6 +13,8 @@ func TestParseSyncRepoQuery(t *testing.T) {
 		{"bad/ space", "", true},
 		{"owner", "", true},
 		{"a/b/c", "", true},
+		{"../user", "", true},
+		{"../../user", "", true},
 		{"hrodrig/my-app", "hrodrig/my-app", false},
 	}
 	for _, tc := range tests {

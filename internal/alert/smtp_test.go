@@ -317,3 +317,19 @@ func (s *fakeSMTPServer) handleConn(conn net.Conn) {
 		}
 	}
 }
+
+func TestSMTP_Send_optionalSTARTTLS_advertisedButUnsupported(t *testing.T) {
+	// Fake server advertises STARTTLS but rejects the upgrade; optional path must surface the error.
+	srv := startFakeSMTP(t, fakeSMTPOptions{advertiseSTARTTLS: true})
+	defer srv.Close()
+	s := &SMTP{
+		Host: "127.0.0.1",
+		Port: srv.port,
+		From: "gghstats@example.com",
+		To:   []string{"ops@example.com"},
+	}
+	err := s.Send(context.Background(), Payload{Kind: KindTraffic, Metric: "stars", Value: "1", Rule: "n"})
+	if err == nil || !strings.Contains(err.Error(), "STARTTLS") {
+		t.Fatalf("want STARTTLS error, got %v", err)
+	}
+}

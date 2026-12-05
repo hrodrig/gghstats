@@ -253,6 +253,19 @@ func collectFeatures(cfg serveConfig) collector.ServeFeatures {
 	}
 }
 
+// cspEnforcedForStartup mirrors server CSP default: enforce when mode is empty/enforce
+// and HeadHTML is empty; report-only keeps the old posture.
+func cspEnforcedForStartup(cspMode, headHTML string) bool {
+	mode := strings.ToLower(strings.TrimSpace(cspMode))
+	if mode == "report-only" || mode == "report_only" {
+		return false
+	}
+	if strings.TrimSpace(headHTML) != "" {
+		return false
+	}
+	return mode == "" || mode == "enforce"
+}
+
 func runServe(args []string) error {
 	cfg := loadServeConfig()
 
@@ -296,11 +309,15 @@ func runServe(args []string) error {
 	}
 
 	trusted := server.ParseTrustedProxies(os.Getenv("GGHSTATS_TRUSTED_PROXIES"))
-	whitelist := server.NewWhitelist(server.ParseWhitelistEnv(), cfg.APIToken)
+	whitelist, err := server.NewWhitelist(server.ParseWhitelistEnv(), cfg.APIToken)
+	if err != nil {
+		return fmt.Errorf("whitelist: %w", err)
+	}
 	server.WarnTrustedProxiesIfNeeded(trusted, rateLimiter != nil, whitelist != nil)
 	corsOrigins := server.ParseCORSOrigins(cfg.CORSOrigins)
 	warnAPIOnlyOpenCORS(cfg.APIOnly, corsOrigins)
 	warnCSPEnforceWithHeadHTML(cfg.CSPMode, cfg.HeadHTML)
+	warnOpenDashboardPrivateReports(cfg)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -373,7 +390,7 @@ func runServe(args []string) error {
 			WhitelistEnabled:         whitelist != nil,
 			TrustedProxiesConfigured: trusted.Configured(),
 			CORSConfigured:           len(corsOrigins) > 0,
-			CSPEnforced:              strings.EqualFold(strings.TrimSpace(cfg.CSPMode), "enforce") && strings.TrimSpace(cfg.HeadHTML) == "",
+			CSPEnforced:              cspEnforcedForStartup(cfg.CSPMode, cfg.HeadHTML),
 			CustomCSSConfigured:      cssAbs != "",
 			ReverseProxyConfigured:   len(reverseProxyRules) > 0,
 			AlertsConfigured:         len(alertSenders) > 0 && len(alertRules) > 0,
@@ -396,7 +413,13 @@ func runServe(args []string) error {
 		IdleTimeout:       120 * time.Second,
 	}
 
-	return serveHTTP(ctx, srv, cfg, cancel)
+	err = serveHTTP(ctx, srv, cfg, cancel)
+	waitCtx, waitCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer waitCancel()
+	if werr := coord.Wait(waitCtx); werr != nil {
+		slog.Warn("sync did not finish before shutdown", "error", werr)
+	}
+	return err
 }
 
 func loadEditableRuntimeSettings(cfg serveConfig, db *store.Store) (bool, *server.SettingsManager, server.EditableSettings, []string, error) {
@@ -673,4 +696,16 @@ func warnCSPEnforceWithHeadHTML(cspMode, headHTML string) {
 	if strings.EqualFold(strings.TrimSpace(cspMode), "enforce") && strings.TrimSpace(headHTML) != "" {
 		slog.Warn("GGHSTATS_CSP=enforce ignored while GGHSTATS_HEAD_HTML is set; using Content-Security-Policy-Report-Only")
 	}
+}
+
+// warnOpenDashboardPrivateReports notes that GGHSTATS_API_TOKEN does not gate HTML
+// pages; private report data on a non-loopback bind needs whitelist or API-only.
+func warnOpenDashboardPrivateReports(cfg serveConfig) {
+	if cfg.APIOnly || !cfg.ReportPrivate {
+		return
+	}
+	if isLoopbackBindHost(cfg.Host) {
+		return
+	}
+	slog.Warn("report-private HTML dashboard is reachable without GGHSTATS_API_TOKEN on non-loopback bind; use GGHSTATS_WHITELIST, bind 127.0.0.1, or GGHSTATS_API_ONLY=true")
 }

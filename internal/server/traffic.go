@@ -247,7 +247,7 @@ func handleRepoTrafficJSONExport(cfg Config) http.HandlerFunc {
 		}
 		days, err := parseTrafficDays(strings.TrimSpace(r.URL.Query().Get("days")))
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			http.Error(w, "bad request", http.StatusBadRequest)
 			return
 		}
 		win, code, err := loadRepoTrafficWindow(db, cfg.ReportVisibility, fullName, days, time.Now().UTC())
@@ -257,7 +257,7 @@ func handleRepoTrafficJSONExport(cfg Config) http.HandlerFunc {
 		}
 		if err != nil {
 			if code == http.StatusBadRequest {
-				http.Error(w, err.Error(), http.StatusBadRequest)
+				http.Error(w, "bad request", http.StatusBadRequest)
 				return
 			}
 			http.Error(w, "database error", http.StatusInternalServerError)

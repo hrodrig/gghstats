@@ -18,7 +18,9 @@ Detailed band plans (scope, exit criteria, checklist):
 | **1.2.0 / 1.3.0** | No separate band plan file — scope in [CHANGELOG.md](CHANGELOG.md) |
 | **1.4.0** | [docs/plan-v1.4.0.md](docs/plan-v1.4.0.md) (closed) |
 | **1.5.0** | [docs/plan-v1.5.0.md](docs/plan-v1.5.0.md) (closed) |
-| **1.6.x** | [docs/plan-v1.6.x.md](docs/plan-v1.6.x.md) (open) |
+| **1.6.x** | [docs/plan-v1.6.x.md](docs/plan-v1.6.x.md) (open — residual DX) |
+| **1.7.0 / 1.7.x** | [docs/plan-v1.7.0.md](docs/plan-v1.7.0.md) (`v1.7.0` yanked; **1.7.1+** audit/identity/MCP) |
+| **1.8.0** | [docs/plan-v1.8.0.md](docs/plan-v1.8.0.md) (open — #194 + product candidates) |
 
 ## Principles
 
@@ -62,6 +64,8 @@ Detailed band plans (scope, exit criteria, checklist):
 1.5.0  → traffic freshness + report visibility (+ chart JSON / legend / report ls --json) → docs/plan-v1.5.0.md
 1.6.0  → dashboard UX / Settings / locales (#46) → docs/plan-v1.6.x.md
 1.6.x  → operator DX + docs debt + small UX (post-1.6.1) → docs/plan-v1.6.x.md
+1.7.x  → identity / MCP / audit harden (1.7.0 yanked) → docs/plan-v1.7.0.md
+1.8.0  → #194 write-guard + follow / activity feed candidates → docs/plan-v1.8.0.md
 2.0.0  → Line B (webhooks / serious ROADMAP) — not Featured
 ```
 
@@ -89,11 +93,11 @@ Once **1.1.0** is tagged, patches of that line are `1.1.1`, `1.1.2` (`1.1.x`). D
 
 ## Next
 
-Band plan **[docs/plan-v1.6.x.md](docs/plan-v1.6.x.md)** is **open** (post-**1.6.3**). Current tagged release: **`VERSION`** / [CHANGELOG.md](CHANGELOG.md).
+Band plan **[docs/plan-v1.8.0.md](docs/plan-v1.8.0.md)** is **open**. Current tagged release: **`VERSION`** / [CHANGELOG.md](CHANGELOG.md). Residual **1.6.x** DX notes remain in [plan-v1.6.x.md](docs/plan-v1.6.x.md); **1.7.x** identity/MCP/audit story is in [plan-v1.7.0.md](docs/plan-v1.7.0.md).
 
-**Shipped after 1.1.0:** **1.2.0** (compact numbers, Featured pagination/search/sort), **1.3.0** (index unique-cloners visibility, rank/share column, JSONL export), **1.4.0** (uniques UX, Featured JSON, sitemap `/featured`, Carlok #22–#25), **1.5.0** (traffic freshness, report visibility fail-closed, chart JSON / legend / `repo report ls --json`), **1.5.1** (Featured catalog not report-scoped, #47), **1.6.0** (responsive dashboard UX, gated Settings, bg/ru locales, soft theme starter, #46/#56), **1.6.1** (Featured Midnight/Dark chip contrast + `docs/themes.md`, #60/#61), **1.6.2** (search empty-state #73/#75, sqlite 1.59.0, plan/docs), **1.6.3** (OPS-upstream-stale #80).
+**Shipped after 1.1.0:** **1.2.0** (compact numbers, Featured pagination/search/sort), **1.3.0** (index unique-cloners visibility, rank/share column, JSONL export), **1.4.0** (uniques UX, Featured JSON, sitemap `/featured`, Carlok #22–#25), **1.5.0** (traffic freshness, report visibility fail-closed, chart JSON / legend / `repo report ls --json`), **1.5.1** (Featured catalog not report-scoped, #47), **1.6.0** (responsive dashboard UX, gated Settings, bg/ru locales, soft theme starter, #46/#56), **1.6.1** (Featured Midnight/Dark chip contrast + `docs/themes.md`, #60/#61), **1.6.2** (search empty-state #73/#75, sqlite 1.59.0, plan/docs), **1.6.3** (OPS-upstream-stale #80), **1.6.8–1.6.10** (security/audit edges, MPTCP, UI #126–#129), **1.7.1** (identity/MCP harden; see CHANGELOG — do not install yanked **1.7.0**).
 
-**1.6.x next:** operator DX (`config check` / `doctor` → often **1.7.0**), docs auth note, dogfood `(1d)` recheck, small UX (H2H prefill, shortcuts), pre-release drift checker. **1.6.10** ships audit edge hardening (export auth/stream, XFF, reverse-proxy rate limit, CI/image pins, backup modes) plus UI fixes (#126–#129). **1.6.9** shipped MPTCP listen opt-out (CVE-2026-98432 exposure path) and Go **1.27.4**. Security hardening from the 2026-10-26 audit shipped in **1.6.8**. Line B (webhooks / delta sync) waits for **2.0.0**. Keep **plan ↔ ROADMAP ↔ SPEC ↔ CHANGELOG** in lockstep.
+**1.8.0 next:** close **#194** write-guard / multi-account follow-ups; scope RepoEasy-inspired candidates in the 1.8 plan (follow public repos without traffic, activity feed, referrer lifetime honesty, optional release-download history) — **no** hosted freemium in this repo. Supply-chain leftovers stay on **#213**. Line B (webhooks / delta sync) waits for **2.0.0**. Keep **plan ↔ ROADMAP ↔ SPEC ↔ CHANGELOG** in lockstep.
 
 ## Explicit non-goals (this repo)
 

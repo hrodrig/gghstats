@@ -158,3 +158,72 @@ func TestRestoreDBFileCreatesRollbackBak(t *testing.T) {
 		t.Fatalf("restored=%+v err=%v", sum, err)
 	}
 }
+
+// crashCopyWithDirtyWAL builds a live.db (+-wal) that still has uncheckpointed rows.
+func crashCopyWithDirtyWAL(t *testing.T, dir string) string {
+	t.Helper()
+	srcPath := filepath.Join(dir, "src.db")
+	s, err := Open(srcPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB().Exec("PRAGMA wal_autocheckpoint=0"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpsertRepo("o/r", "in-wal", 1, 0, 1, 0, 0, false, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	walInfo, err := os.Stat(srcPath + "-wal")
+	if err != nil || walInfo.Size() == 0 {
+		t.Fatalf("expected non-empty WAL before crash copy: err=%v", err)
+	}
+	livePath := filepath.Join(dir, "live.db")
+	copySidecar(t, srcPath, livePath)
+	copySidecar(t, srcPath+"-wal", livePath+"-wal")
+	if _, err := os.Stat(srcPath + "-shm"); err == nil {
+		copySidecar(t, srcPath+"-shm", livePath+"-shm")
+	}
+	s.Close()
+	return livePath
+}
+
+func copySidecar(t *testing.T, src, dst string) {
+	t.Helper()
+	if err := copyFile(src, dst); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func assertPlainCopyMissesWAL(t *testing.T, livePath string) {
+	t.Helper()
+	plainBak := livePath + ".plain"
+	copySidecar(t, livePath, plainBak)
+	plain, err := Open(plainBak)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer plain.Close()
+	sum, err := plain.RepoByName("o/r")
+	if err == nil && sum != nil && sum.Description == "in-wal" {
+		t.Fatal("plain main-file copy unexpectedly already has WAL row; test setup invalid")
+	}
+}
+
+func TestBackupLiveDBForRestoreIncludesWALContents(t *testing.T) {
+	dir := t.TempDir()
+	livePath := crashCopyWithDirtyWAL(t, dir)
+	assertPlainCopyMissesWAL(t, livePath)
+
+	if err := backupLiveDBForRestore(livePath); err != nil {
+		t.Fatalf("backupLiveDBForRestore: %v", err)
+	}
+	out, err := Open(livePath + ".bak")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer out.Close()
+	sum, err := out.RepoByName("o/r")
+	if err != nil || sum == nil || sum.Description != "in-wal" {
+		t.Fatalf("rollback bak missing WAL contents: sum=%+v err=%v", sum, err)
+	}
+}

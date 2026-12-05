@@ -26,11 +26,11 @@ func TestSecurityHeadersMiddleware(t *testing.T) {
 	if got := w.Header().Get("Referrer-Policy"); got == "" {
 		t.Error("missing Referrer-Policy")
 	}
-	if got := w.Header().Get("Content-Security-Policy-Report-Only"); got == "" {
-		t.Error("missing CSP Report-Only")
+	if got := w.Header().Get("Content-Security-Policy"); got == "" {
+		t.Error("missing enforcing CSP (default when HeadHTML empty)")
 	}
-	if got := w.Header().Get("Content-Security-Policy"); got != "" {
-		t.Errorf("unexpected enforce CSP = %q", got)
+	if got := w.Header().Get("Content-Security-Policy-Report-Only"); got != "" {
+		t.Errorf("unexpected Report-Only CSP = %q", got)
 	}
 }
 

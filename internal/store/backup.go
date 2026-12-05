@@ -33,8 +33,13 @@ func (s *Store) BackupTo(dest string) error {
 		return fmt.Errorf("stat backup destination: %w", err)
 	}
 
+	return vacuumIntoFile(s.db, abs)
+}
+
+// vacuumIntoFile writes a consistent SQLite snapshot (main + WAL) to abs.
+func vacuumIntoFile(db *sql.DB, abs string) error {
 	q := "VACUUM INTO " + quoteSQLiteLiteral(abs)
-	if _, err := s.db.Exec(q); err != nil {
+	if _, err := db.Exec(q); err != nil {
 		return fmt.Errorf("VACUUM INTO: %w", err)
 	}
 	// VACUUM INTO inherits umask; tighten so backups are not world-readable.
@@ -129,7 +134,21 @@ func backupLiveDBForRestore(destAbs string) error {
 		return fmt.Errorf("stat live database: %w", err)
 	}
 	bak := destAbs + ".bak"
-	if err := copyFile(destAbs, bak); err != nil {
+	// Overwrite a previous rollback copy (same as the old copyFile path).
+	if err := os.Remove(bak); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("remove previous rollback copy: %w", err)
+	}
+	// Open without migrate: restore must not rewrite the live schema before
+	// replacing the file. VACUUM INTO folds any dirty WAL into .bak.
+	db, err := sql.Open("sqlite", sqliteFileURI(destAbs)+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)")
+	if err != nil {
+		return fmt.Errorf("open live database for rollback snapshot: %w", err)
+	}
+	defer db.Close()
+	if err := db.Ping(); err != nil {
+		return fmt.Errorf("open live database for rollback snapshot: %w", err)
+	}
+	if err := vacuumIntoFile(db, bak); err != nil {
 		return fmt.Errorf("backup live database: %w", err)
 	}
 	return nil

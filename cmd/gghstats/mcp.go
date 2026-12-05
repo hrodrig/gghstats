@@ -17,8 +17,9 @@ import (
 	"time"
 
 	"github.com/mark3labs/mcp-go/mcp"
-	"github.com/mark3labs/mcp-go/server"
+	mcpserver "github.com/mark3labs/mcp-go/server"
 
+	"github.com/hrodrig/gghstats/internal/server"
 	"github.com/hrodrig/gghstats/internal/store"
 	"github.com/hrodrig/gghstats/internal/version"
 )
@@ -104,6 +105,9 @@ func parseMCPOptions(args []string) (mcpOptions, error) {
 	if *maxRows <= 0 {
 		return mcpOptions{}, fmt.Errorf("invalid --max-rows %d: must be > 0", *maxRows)
 	}
+	if m == "rw" && !mcpTokenConfigured(*token) {
+		return mcpOptions{}, fmt.Errorf("refusing to start MCP server in rw mode without --token")
+	}
 	if t != "stdio" && !isLoopbackAddr(*addr) && !mcpTokenConfigured(*token) {
 		return mcpOptions{}, fmt.Errorf("refusing to start MCP server on non-loopback address %q without --token", *addr)
 	}
@@ -149,16 +153,16 @@ func mcpTokenConfigured(token string) bool {
 	return strings.TrimSpace(token) != ""
 }
 
-func serveMCPTransport(ctx context.Context, srv *server.MCPServer, transport, addr, token string) error {
+func serveMCPTransport(ctx context.Context, srv *mcpserver.MCPServer, transport, addr, token string) error {
 	switch transport {
 	case "stdio":
-		return server.ServeStdio(srv, server.WithStdioContextFunc(func(c context.Context) context.Context {
+		return mcpserver.ServeStdio(srv, mcpserver.WithStdioContextFunc(func(c context.Context) context.Context {
 			return ctx
 		}))
 	case "sse":
 		return serveMCPHTTP(ctx, addr, token, newMCPSSEHandler(srv))
 	case "http":
-		return serveMCPHTTP(ctx, addr, token, server.NewStreamableHTTPServer(srv))
+		return serveMCPHTTP(ctx, addr, token, mcpserver.NewStreamableHTTPServer(srv))
 	default:
 		return fmt.Errorf("unsupported transport %q", transport)
 	}
@@ -166,8 +170,8 @@ func serveMCPTransport(ctx context.Context, srv *server.MCPServer, transport, ad
 
 // newMCPSSEHandler serves the legacy SSE transport under /mcp/sse and
 // /mcp/message only; root /sse and /message are not routed.
-func newMCPSSEHandler(srv *server.MCPServer) http.Handler {
-	return server.NewSSEServer(srv, server.WithStaticBasePath(mcpSSEBasePath))
+func newMCPSSEHandler(srv *mcpserver.MCPServer) http.Handler {
+	return mcpserver.NewSSEServer(srv, mcpserver.WithStaticBasePath(mcpSSEBasePath))
 }
 
 func isLoopbackAddr(addr string) bool {
@@ -185,18 +189,35 @@ func isLoopbackAddr(addr string) bool {
 
 func newMCPHTTPHandler(st *store.Store, readWrite bool, token string, scope store.ReportVisibility, limits mcpLimits) http.Handler {
 	srv := newMCPServer(st, readWrite, scope, limits)
-	var h http.Handler = server.NewStreamableHTTPServer(srv)
-	if mcpTokenConfigured(token) {
-		h = bearerAuthMiddleware(strings.TrimSpace(token), h)
-	}
+	var h http.Handler = mcpserver.NewStreamableHTTPServer(srv)
+	h = mcpHTTPGuard(token, h)
 	return h
 }
 
-func serveMCPHTTP(ctx context.Context, addr, token string, handler http.Handler) error {
-	h := handler
+// mcpHTTPGuard requires Bearer auth when a token is configured; without a
+// token, rejects requests that look forwarded through a reverse proxy
+// (same posture as local-only Settings).
+func mcpHTTPGuard(token string, next http.Handler) http.Handler {
+	h := next
 	if mcpTokenConfigured(token) {
-		h = bearerAuthMiddleware(strings.TrimSpace(token), handler)
+		h = bearerAuthMiddleware(strings.TrimSpace(token), h)
 	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !mcpTokenConfigured(token) && mcpRequestLooksForwarded(r) {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
+func mcpRequestLooksForwarded(r *http.Request) bool {
+	return strings.TrimSpace(r.Header.Get("X-Forwarded-For")) != "" ||
+		strings.TrimSpace(r.Header.Get("Forwarded")) != ""
+}
+
+func serveMCPHTTP(ctx context.Context, addr, token string, handler http.Handler) error {
+	h := mcpHTTPGuard(token, handler)
 	httpServer := &http.Server{
 		Addr:              addr,
 		Handler:           h,
@@ -233,11 +254,11 @@ func bearerAuthMiddleware(token string, next http.Handler) http.Handler {
 	})
 }
 
-func newMCPServer(st *store.Store, readWrite bool, scope store.ReportVisibility, limits mcpLimits) *server.MCPServer {
-	srv := server.NewMCPServer(
+func newMCPServer(st *store.Store, readWrite bool, scope store.ReportVisibility, limits mcpLimits) *mcpserver.MCPServer {
+	srv := mcpserver.NewMCPServer(
 		"gghstats",
 		version.Version,
-		server.WithToolCapabilities(false),
+		mcpserver.WithToolCapabilities(false),
 	)
 	registerMCPReadOnlyTools(srv, st, scope, limits.withDefaults())
 	if readWrite {
@@ -257,7 +278,7 @@ func mcpRequireReportRepo(st *store.Store, scope store.ReportVisibility, repo st
 	return summary, nil
 }
 
-func registerMCPReadOnlyTools(srv *server.MCPServer, st *store.Store, scope store.ReportVisibility, limits mcpLimits) {
+func registerMCPReadOnlyTools(srv *mcpserver.MCPServer, st *store.Store, scope store.ReportVisibility, limits mcpLimits) {
 	srv.AddTool(
 		mcp.NewTool("list_tracked_repos",
 			mcp.WithDescription("List report-visible tracked repositories with aggregated traffic totals (capped by --max-rows)."),
@@ -304,7 +325,7 @@ func registerMCPReadOnlyTools(srv *server.MCPServer, st *store.Store, scope stor
 	)
 }
 
-func mcpListTrackedRepos(st *store.Store, scope store.ReportVisibility, limits mcpLimits) server.ToolHandlerFunc {
+func mcpListTrackedRepos(st *store.Store, scope store.ReportVisibility, limits mcpLimits) mcpserver.ToolHandlerFunc {
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		repos, err := st.ListReportRepos(scope, "total_views", "desc")
 		if err != nil {
@@ -390,7 +411,7 @@ func topReferrers(rows []store.ReferrerRow, n int) []mcpReferrerTotal {
 	return out
 }
 
-func mcpGetRepoSummary(st *store.Store, scope store.ReportVisibility) server.ToolHandlerFunc {
+func mcpGetRepoSummary(st *store.Store, scope store.ReportVisibility) mcpserver.ToolHandlerFunc {
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		repo, err := req.RequireString("repo")
 		if err != nil {
@@ -413,7 +434,7 @@ func mcpGetRepoSummary(st *store.Store, scope store.ReportVisibility) server.Too
 	}
 }
 
-func mcpGetTrafficTimeseries(st *store.Store, scope store.ReportVisibility, limits mcpLimits) server.ToolHandlerFunc {
+func mcpGetTrafficTimeseries(st *store.Store, scope store.ReportVisibility, limits mcpLimits) mcpserver.ToolHandlerFunc {
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		repo, err := req.RequireString("repo")
 		if err != nil {
@@ -447,7 +468,7 @@ func mcpGetTrafficTimeseries(st *store.Store, scope store.ReportVisibility, limi
 	}
 }
 
-func mcpGetTopReferrers(st *store.Store, scope store.ReportVisibility, limits mcpLimits) server.ToolHandlerFunc {
+func mcpGetTopReferrers(st *store.Store, scope store.ReportVisibility, limits mcpLimits) mcpserver.ToolHandlerFunc {
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		repo, err := req.RequireString("repo")
 		if err != nil {
@@ -481,7 +502,7 @@ func mcpGetTopReferrers(st *store.Store, scope store.ReportVisibility, limits mc
 	}
 }
 
-func mcpListFeaturedRepos(st *store.Store, scope store.ReportVisibility, limits mcpLimits) server.ToolHandlerFunc {
+func mcpListFeaturedRepos(st *store.Store, scope store.ReportVisibility, limits mcpLimits) mcpserver.ToolHandlerFunc {
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		featured, err := st.ListFeatured()
 		if err != nil {
@@ -504,14 +525,14 @@ func mcpListFeaturedRepos(st *store.Store, scope store.ReportVisibility, limits 
 	}
 }
 
-func registerMCPReadWriteTools(srv *server.MCPServer, st *store.Store) {
+func registerMCPReadWriteTools(srv *mcpserver.MCPServer, st *store.Store) {
 	srv.AddTool(
 		mcp.NewTool("add_featured_repo",
 			mcp.WithDescription("Add a repository to the Featured showcase."),
 			mcp.WithString("repo", mcp.Required(), mcp.Description("Repository in owner/name format.")),
 		),
 		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			repo, err := req.RequireString("repo")
+			repo, err := requireMCPRepoName(req)
 			if err != nil {
 				return mcp.NewToolResultError(err.Error()), nil
 			}
@@ -528,7 +549,7 @@ func registerMCPReadWriteTools(srv *server.MCPServer, st *store.Store) {
 			mcp.WithString("repo", mcp.Required(), mcp.Description("Repository in owner/name format.")),
 		),
 		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			repo, err := req.RequireString("repo")
+			repo, err := requireMCPRepoName(req)
 			if err != nil {
 				return mcp.NewToolResultError(err.Error()), nil
 			}
@@ -547,7 +568,7 @@ func registerMCPReadWriteTools(srv *server.MCPServer, st *store.Store) {
 			mcp.WithString("description", mcp.Description("Optional repository description.")),
 		),
 		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			repo, err := req.RequireString("repo")
+			repo, err := requireMCPRepoName(req)
 			if err != nil {
 				return mcp.NewToolResultError(err.Error()), nil
 			}
@@ -560,6 +581,14 @@ func registerMCPReadWriteTools(srv *server.MCPServer, st *store.Store) {
 	)
 }
 
+func requireMCPRepoName(req mcp.CallToolRequest) (string, error) {
+	repo, err := req.RequireString("repo")
+	if err != nil {
+		return "", err
+	}
+	return server.NormalizeRepoFullName(repo)
+}
+
 // prepareMCPHandler validates MCP serve flags and returns the /mcp handler to
 // mount on the server mux (inside whitelist + rate-limit middleware).
 func prepareMCPHandler(cfg serveConfig, db *store.Store) (http.Handler, error) {
@@ -569,6 +598,9 @@ func prepareMCPHandler(cfg serveConfig, db *store.Store) (http.Handler, error) {
 	m := strings.ToLower(strings.TrimSpace(cfg.MCPMode))
 	if m != "ro" && m != "rw" {
 		return nil, fmt.Errorf("invalid --mcp-mode %q: must be ro or rw", cfg.MCPMode)
+	}
+	if m == "rw" && !mcpTokenConfigured(cfg.MCPToken) {
+		return nil, fmt.Errorf("refusing to enable --mcp-mode rw without --mcp-token")
 	}
 	if !isLoopbackBindHost(cfg.Host) && !mcpTokenConfigured(cfg.MCPToken) {
 		return nil, fmt.Errorf("refusing to enable /mcp on non-loopback host %q without --mcp-token", cfg.Host)

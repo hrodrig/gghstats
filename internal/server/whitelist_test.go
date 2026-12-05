@@ -3,8 +3,18 @@ package server
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
+
+func mustNewWhitelist(t *testing.T, cfg WhitelistConfig, apiToken string) *Whitelist {
+	t.Helper()
+	w, err := NewWhitelist(cfg, apiToken)
+	if err != nil {
+		t.Fatalf("NewWhitelist: %v", err)
+	}
+	return w
+}
 
 func TestParseWhitelistEnvDefaults(t *testing.T) {
 	t.Setenv("GGHSTATS_WHITELIST", "")
@@ -31,14 +41,17 @@ func TestParseWhitelistEnvValues(t *testing.T) {
 }
 
 func TestNewWhitelistEmptyReturnsNil(t *testing.T) {
-	w := NewWhitelist(WhitelistConfig{CIDRs: ""}, "")
+	w, err := NewWhitelist(WhitelistConfig{CIDRs: ""}, "")
+	if err != nil {
+		t.Fatalf("unexpected err: %v", err)
+	}
 	if w != nil {
 		t.Error("expected nil for empty CIDRs")
 	}
 }
 
 func TestNewWhitelistSingleIP(t *testing.T) {
-	w := NewWhitelist(WhitelistConfig{CIDRs: "10.0.0.1"}, "")
+	w := mustNewWhitelist(t, WhitelistConfig{CIDRs: "10.0.0.1"}, "")
 	if w == nil {
 		t.Fatal("expected non-nil")
 	}
@@ -51,7 +64,7 @@ func TestNewWhitelistSingleIP(t *testing.T) {
 }
 
 func TestNewWhitelistBareIPv6(t *testing.T) {
-	w := NewWhitelist(WhitelistConfig{CIDRs: "2001:db8::1"}, "")
+	w := mustNewWhitelist(t, WhitelistConfig{CIDRs: "2001:db8::1"}, "")
 	if w == nil {
 		t.Fatal("expected non-nil whitelist for bare IPv6")
 	}
@@ -64,7 +77,7 @@ func TestNewWhitelistBareIPv6(t *testing.T) {
 }
 
 func TestNewWhitelistCIDR(t *testing.T) {
-	w := NewWhitelist(WhitelistConfig{CIDRs: "10.0.0.0/24"}, "")
+	w := mustNewWhitelist(t, WhitelistConfig{CIDRs: "10.0.0.0/24"}, "")
 	if w == nil {
 		t.Fatal("expected non-nil")
 	}
@@ -80,7 +93,7 @@ func TestNewWhitelistCIDR(t *testing.T) {
 }
 
 func TestNewWhitelistMultiple(t *testing.T) {
-	w := NewWhitelist(WhitelistConfig{CIDRs: "10.0.0.0/24, 192.168.1.1"}, "")
+	w := mustNewWhitelist(t, WhitelistConfig{CIDRs: "10.0.0.0/24, 192.168.1.1"}, "")
 	if w == nil {
 		t.Fatal("expected non-nil")
 	}
@@ -95,21 +108,28 @@ func TestNewWhitelistMultiple(t *testing.T) {
 	}
 }
 
-func TestNewWhitelistInvalidCIDRSkipped(t *testing.T) {
-	w := NewWhitelist(WhitelistConfig{CIDRs: "not-an-ip, 10.0.0.1, bad/cidr"}, "")
-	if w == nil {
-		t.Fatal("expected non-nil with at least one valid entry")
-	}
-	if !w.allowed("10.0.0.1") {
-		t.Error("10.0.0.1 should be allowed")
-	}
-	if w.allowed("1.1.1.1") {
-		t.Error("1.1.1.1 should NOT be allowed")
+func TestNewWhitelistInvalidCIDRFailsClosed(t *testing.T) {
+	for _, cidrs := range []string{
+		"10.0.0.0/33",
+		"not-an-ip, 10.0.0.1",
+		"10.0.0.1, bad/cidr",
+		"not-an-ip",
+	} {
+		w, err := NewWhitelist(WhitelistConfig{CIDRs: cidrs}, "")
+		if err == nil {
+			t.Fatalf("CIDRs=%q: expected error, got whitelist=%v", cidrs, w)
+		}
+		if w != nil {
+			t.Fatalf("CIDRs=%q: expected nil whitelist on error", cidrs)
+		}
+		if !strings.Contains(err.Error(), "invalid whitelist CIDR") && !strings.Contains(err.Error(), "no valid CIDRs") {
+			t.Fatalf("CIDRs=%q: unexpected err %v", cidrs, err)
+		}
 	}
 }
 
 func TestWhitelistMiddlewareAllowsWhitelisted(t *testing.T) {
-	w := NewWhitelist(WhitelistConfig{CIDRs: "10.0.0.0/8"}, "")
+	w := mustNewWhitelist(t, WhitelistConfig{CIDRs: "10.0.0.0/8"}, "")
 	handler := w.Middleware(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		rw.WriteHeader(http.StatusOK)
 	}), MiddlewareSkip{})
@@ -124,7 +144,7 @@ func TestWhitelistMiddlewareAllowsWhitelisted(t *testing.T) {
 }
 
 func TestWhitelistMiddlewareBlocksNonWhitelisted(t *testing.T) {
-	w := NewWhitelist(WhitelistConfig{CIDRs: "10.0.0.0/8"}, "")
+	w := mustNewWhitelist(t, WhitelistConfig{CIDRs: "10.0.0.0/8"}, "")
 	handler := w.Middleware(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		rw.WriteHeader(http.StatusOK)
 	}), MiddlewareSkip{})
@@ -143,7 +163,7 @@ func TestWhitelistMiddlewareBlocksNonWhitelisted(t *testing.T) {
 }
 
 func TestWhitelistMiddlewareXForwardedFor(t *testing.T) {
-	w := NewWhitelist(WhitelistConfig{CIDRs: "10.0.0.0/8"}, "")
+	w := mustNewWhitelist(t, WhitelistConfig{CIDRs: "10.0.0.0/8"}, "")
 	w.trusted = ParseTrustedProxies("192.168.1.0/24")
 	handler := w.Middleware(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		rw.WriteHeader(http.StatusOK)
@@ -162,7 +182,7 @@ func TestWhitelistMiddlewareXForwardedFor(t *testing.T) {
 }
 
 func TestWhitelistMiddlewareRejectsForgedXForwardedForFromUntrustedPeer(t *testing.T) {
-	w := NewWhitelist(WhitelistConfig{CIDRs: "10.0.0.0/8"}, "")
+	w := mustNewWhitelist(t, WhitelistConfig{CIDRs: "10.0.0.0/8"}, "")
 	w.trusted = ParseTrustedProxies("192.168.1.0/24")
 	handler := w.Middleware(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		rw.WriteHeader(http.StatusOK)
@@ -179,7 +199,7 @@ func TestWhitelistMiddlewareRejectsForgedXForwardedForFromUntrustedPeer(t *testi
 }
 
 func TestWhitelistMiddlewarePathScoped(t *testing.T) {
-	w := NewWhitelist(WhitelistConfig{
+	w := mustNewWhitelist(t, WhitelistConfig{
 		CIDRs: "10.0.0.0/8",
 		Paths: "/api/",
 	}, "")
@@ -216,12 +236,12 @@ func TestWhitelistMiddlewarePathScoped(t *testing.T) {
 }
 
 func TestWhitelistMiddlewareExemptPaths(t *testing.T) {
-	w := NewWhitelist(WhitelistConfig{CIDRs: "10.0.0.0/8"}, "")
+	w := mustNewWhitelist(t, WhitelistConfig{CIDRs: "10.0.0.0/8"}, "")
 	handler := w.Middleware(
 		http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 			rw.WriteHeader(http.StatusOK)
 		}),
-		PublicMiddlewareSkip(nil),
+		WhitelistMiddlewareSkip(nil),
 	)
 
 	for _, path := range []string{"/metrics", "/api/v1/healthz", "/api/v1/badge/o/r"} {
@@ -245,13 +265,13 @@ func TestWhitelistMiddlewareExemptPaths(t *testing.T) {
 }
 
 func TestWhitelistBadgeExemptWhenAPIPathsProtected(t *testing.T) {
-	w := NewWhitelist(WhitelistConfig{
+	w := mustNewWhitelist(t, WhitelistConfig{
 		CIDRs: "10.0.0.0/8",
 		Paths: "/api/",
 	}, "")
 	handler := w.Middleware(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		rw.WriteHeader(http.StatusOK)
-	}), PublicMiddlewareSkip(nil))
+	}), WhitelistMiddlewareSkip(nil))
 
 	req := httptest.NewRequest("GET", "/api/v1/badge/o/r?metric=clones", nil)
 	req.RemoteAddr = "192.168.1.1:12345"
@@ -271,7 +291,7 @@ func TestWhitelistBadgeExemptWhenAPIPathsProtected(t *testing.T) {
 }
 
 func TestWhitelistPathMatch(t *testing.T) {
-	w := NewWhitelist(WhitelistConfig{
+	w := mustNewWhitelist(t, WhitelistConfig{
 		CIDRs: "10.0.0.0/8",
 		Paths: "/api/,/h2h,/sync",
 	}, "")
@@ -299,7 +319,7 @@ func TestWhitelistPathMatch(t *testing.T) {
 
 func TestWhitelistBypassWithValidAPIToken(t *testing.T) {
 	const token = "secret-sync-token"
-	w := NewWhitelist(WhitelistConfig{
+	w := mustNewWhitelist(t, WhitelistConfig{
 		CIDRs: "10.0.0.0/8",
 		Paths: "/api/",
 	}, token)

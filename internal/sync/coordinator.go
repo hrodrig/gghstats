@@ -169,6 +169,23 @@ func (c *Coordinator) markRunningLocked(scope, repo string) {
 	c.lastError = ""
 }
 
+// Wait blocks until no sync is running or ctx is done.
+func (c *Coordinator) Wait(ctx context.Context) error {
+	for {
+		c.mu.Lock()
+		running := c.running
+		c.mu.Unlock()
+		if !running {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
 func (c *Coordinator) finishRun(result RunResult, err error) {
 	c.mu.Lock()
 	started := c.syncStartedAt

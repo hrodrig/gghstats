@@ -2,6 +2,7 @@ package server
 
 import (
 	"html/template"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -51,7 +52,8 @@ func handleFeaturedPage(cfg Config, db *store.Store, tmpl *template.Template) ht
 		sort, dir, query, page, perPage := parseFeaturedQueryParams(r)
 		featured, total, err := db.FilterFeatured(query, sort, dir, page, perPage)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			slog.Error("featured page", "error", err)
+			http.Error(w, "internal server error", http.StatusInternalServerError)
 			return
 		}
 		for i := range featured {
