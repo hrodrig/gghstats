@@ -1340,6 +1340,27 @@ var listReposQueryBySort = map[string]listReposQueryPair{
 	"clones_30d":   {(*Store).queryListReposClones30dAsc, (*Store).queryListReposClones30dDesc},
 }
 
+// listReposOrderByKey maps whitelisted sort:direction pairs to ORDER BY clauses
+// for ListReportRepos (visibility filter + order in one SQL).
+var listReposOrderByKey = map[string]string{
+	"name:asc":          listReposOrderNameAsc,
+	"name:desc":         listReposOrderNameDesc,
+	"stars:asc":         listReposOrderStarsAsc,
+	"stars:desc":        listReposOrderStarsDesc,
+	"forks:asc":         listReposOrderForksAsc,
+	"forks:desc":        listReposOrderForksDesc,
+	"total_views:asc":   listReposOrderTotalViewsAsc,
+	"total_views:desc":  listReposOrderTotalViewsDesc,
+	"total_clones:asc":  listReposOrderTotalClonesAsc,
+	"total_clones:desc": listReposOrderTotalClonesDesc,
+	"clones_1d:asc":     listReposOrderClones1dAsc,
+	"clones_1d:desc":    listReposOrderClones1dDesc,
+	"clones_7d:asc":     listReposOrderClones7dAsc,
+	"clones_7d:desc":    listReposOrderClones7dDesc,
+	"clones_30d:asc":    listReposOrderClones30dAsc,
+	"clones_30d:desc":   listReposOrderClones30dDesc,
+}
+
 func (s *Store) queryListReposRows(sort, direction string) (*sql.Rows, error) {
 	pair, ok := listReposQueryBySort[sort]
 	if !ok {
@@ -1352,6 +1373,16 @@ func (s *Store) queryListReposRows(sort, direction string) (*sql.Rows, error) {
 }
 
 // ListRepos returns all non-hidden repos with their aggregated traffic totals.
+func listReposOrderClause(sort, direction string) string {
+	if direction != "asc" {
+		direction = "desc"
+	}
+	if c, ok := listReposOrderByKey[sort+":"+direction]; ok {
+		return c
+	}
+	return listReposOrderTotalViewsDesc
+}
+
 func (s *Store) ListRepos(sort, direction string) ([]RepoSummary, error) {
 	allowed := map[string]bool{
 		"name": true, "stars": true, "forks": true,

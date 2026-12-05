@@ -170,8 +170,9 @@ Mount the Streamable HTTP MCP endpoint at \fB/mcp\fR (or \fBGGHSTATS_MCP=true\fR
 MCP access mode for \fB/mcp\fR (overrides \fBGGHSTATS_MCP_MODE\fR; default \fBro\fR).
 .TP
 .BR \-\-mcp-token ", " TOKEN
-Bearer token for \fB/mcp\fR (overrides \fBGGHSTATS_MCP_TOKEN\fR). Required when
-the server binds to a non-loopback host.
+Bearer token for \fB/mcp\fR (overrides \fBGGHSTATS_MCP_TOKEN\fR). Always required
+for \fBrw\fR; also required when the server binds to a non-loopback host.
+Tokenless loopback \fB/mcp\fR rejects \fBX-Forwarded-For\fR / \fBForwarded\fR.
 .SH MCP FLAGS
 (\fBgghstats mcp\fR)
 .TP
@@ -190,7 +191,8 @@ Streamable HTTP at \fB/mcp\fR; \fBsse\fR serves \fB/mcp/sse\fR and
 Listen address for \fBsse\fR/\fBhttp\fR (\fBGGHSTATS_MCP_ADDR\fR; default \fB127.0.0.1:8080\fR).
 .TP
 .BR \-\-token ", " TOKEN
-Bearer token for \fBsse\fR/\fBhttp\fR (\fBGGHSTATS_MCP_TOKEN\fR). Required on a non-loopback address.
+Bearer token for \fBsse\fR/\fBhttp\fR (\fBGGHSTATS_MCP_TOKEN\fR). Always required
+for \fBrw\fR; also required on a non-loopback address.
 .TP
 .BR \-\-report-private
 Include private repositories in MCP report scope (\fBGGHSTATS_REPORT_PRIVATE\fR).
@@ -398,7 +400,8 @@ Set to \fBtrue\fR to mount \fB/mcp\fR on \fBserve\fR. Default: \fBfalse\fR.
 MCP mode: \fBro\fR (default) or \fBrw\fR. Used by \fBserve\fR and \fBgghstats mcp\fR.
 .TP
 .B GGHSTATS_MCP_TOKEN
-Bearer token for HTTP/SSE MCP. Required off-loopback. Default: empty.
+Bearer token for HTTP/SSE MCP. Always required for \fBrw\fR; also required
+off-loopback. Default: empty.
 .TP
 .B GGHSTATS_MCP_TRANSPORT
 \fBgghstats mcp\fR transport: \fBstdio\fR (default), \fBsse\fR, or \fBhttp\fR.

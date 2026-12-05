@@ -27,8 +27,10 @@ services:
       # - GGHSTATS_LOG_LEVEL=${GGHSTATS_LOG_LEVEL:-info}
       # Optional UI theme: mount a CSS file and set path inside the container (see README "Custom UI theme").
       # - GGHSTATS_CUSTOM_CSS=/data/custom-theme.css
+    # Bind the published port to loopback only. Inside the container HOST stays
+    # 0.0.0.0 so the mapped port works; do not publish on all host interfaces.
     ports:
-      - "${GGHSTATS_PORT:-8080}:${GGHSTATS_PORT:-8080}"
+      - "127.0.0.1:${GGHSTATS_PORT:-8080}:${GGHSTATS_PORT:-8080}"
     volumes:
       - ./data:/data
     logging: *default-logging

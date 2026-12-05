@@ -430,3 +430,22 @@ func TestSeedDemoIfEnabled(t *testing.T) {
 		t.Fatal("want error seeding closed db")
 	}
 }
+
+func TestCSPEnforcedForStartup(t *testing.T) {
+	cases := []struct {
+		mode, head string
+		want       bool
+	}{
+		{"", "", true},
+		{"enforce", "", true},
+		{"report-only", "", false},
+		{"", "<script>", false},
+		{"enforce", "<script>", false},
+		{"REPORT_ONLY", "", false},
+	}
+	for _, tc := range cases {
+		if got := cspEnforcedForStartup(tc.mode, tc.head); got != tc.want {
+			t.Errorf("cspEnforcedForStartup(%q,%q)=%v want %v", tc.mode, tc.head, got, tc.want)
+		}
+	}
+}

@@ -193,3 +193,38 @@ func TestFeaturedCatalogWithoutCollectedRepo(t *testing.T) {
 		t.Fatalf("vitrine-only featured=%+v total=%d err=%v", entries, total, err)
 	}
 }
+
+func TestListReposOrderClause(t *testing.T) {
+	cases := []struct {
+		sort, dir, want string
+	}{
+		{"name", "asc", listReposOrderNameAsc},
+		{"name", "desc", listReposOrderNameDesc},
+		{"stars", "asc", listReposOrderStarsAsc},
+		{"forks", "DESC", listReposOrderForksDesc},
+		{"total_views", "asc", listReposOrderTotalViewsAsc},
+		{"total_clones", "desc", listReposOrderTotalClonesDesc},
+		{"clones_1d", "asc", listReposOrderClones1dAsc},
+		{"clones_7d", "desc", listReposOrderClones7dDesc},
+		{"clones_30d", "asc", listReposOrderClones30dAsc},
+		{"bogus", "asc", listReposOrderTotalViewsDesc},
+		{"name", "weird", listReposOrderNameDesc},
+	}
+	for _, tc := range cases {
+		if got := listReposOrderClause(tc.sort, tc.dir); got != tc.want {
+			t.Errorf("listReposOrderClause(%q,%q)=%q want %q", tc.sort, tc.dir, got, tc.want)
+		}
+	}
+}
+
+func TestListReportReposSortKeys(t *testing.T) {
+	s := tempDB(t)
+	seedReportPolicyRepos(t, s)
+	for _, sort := range []string{"name", "stars", "total_views", "bogus"} {
+		for _, dir := range []string{"asc", "desc"} {
+			if _, err := s.ListReportRepos(ReportVisibility{IncludePrivate: true}, sort, dir); err != nil {
+				t.Fatalf("ListReportRepos(%s,%s): %v", sort, dir, err)
+			}
+		}
+	}
+}

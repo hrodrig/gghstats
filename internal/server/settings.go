@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -354,6 +355,14 @@ func settingsRequestAuthorized(cfg Config, r *http.Request) bool {
 
 func settingsMiddleware(cfg Config, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if !settingsMutationContentTypeOK(r) {
+			http.Error(w, `{"error":"unsupported_media_type"}`, http.StatusUnsupportedMediaType)
+			return
+		}
+		if !settingsMutationOriginOK(cfg, r) {
+			http.Error(w, `{"error":"forbidden_origin"}`, http.StatusForbidden)
+			return
+		}
 		if settingsRequestAuthorized(cfg, r) {
 			next(w, r)
 			return
@@ -364,6 +373,37 @@ func settingsMiddleware(cfg Config, next http.HandlerFunc) http.HandlerFunc {
 			http.NotFound(w, r)
 		}
 	}
+}
+
+func settingsMutationContentTypeOK(r *http.Request) bool {
+	if r.Method != http.MethodPost {
+		return true
+	}
+	ct := strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Type")))
+	return strings.HasPrefix(ct, "application/json")
+}
+
+func settingsMutationOriginOK(cfg Config, r *http.Request) bool {
+	if r.Method != http.MethodPost {
+		return true
+	}
+	origin := strings.TrimSpace(r.Header.Get("Origin"))
+	if origin == "" {
+		return true // same-origin navigations / non-CORS clients
+	}
+	u, err := url.Parse(origin)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	reqHost := r.Host
+	if h, _, err := net.SplitHostPort(reqHost); err == nil {
+		reqHost = h
+	}
+	oHost := u.Host
+	if h, _, err := net.SplitHostPort(oHost); err == nil {
+		oHost = h
+	}
+	return strings.EqualFold(oHost, reqHost)
 }
 
 // requestIsLoopback checks the connected peer, not forwarded headers. A

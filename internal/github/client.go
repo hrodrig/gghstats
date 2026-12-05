@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 )
@@ -266,10 +267,16 @@ func (c *Client) getCtx(ctx context.Context, path, accept string, dest interface
 	return json.NewDecoder(resp.Body).Decode(dest)
 }
 
-func (c *Client) doGet(path, accept string) (*http.Response, error) {
-	url := c.BaseURL + path
+func (c *Client) doGet(ctx context.Context, path, accept string) (*http.Response, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	reqURL := path
+	if !strings.HasPrefix(path, "http://") && !strings.HasPrefix(path, "https://") {
+		reqURL = c.BaseURL + path
+	}
 
-	req, err := http.NewRequest(http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -345,13 +352,6 @@ func nextPagePath(linkHeader string) string {
 	if len(matches) < 2 {
 		return ""
 	}
-	// The URL is absolute; extract the path+query portion
-	fullURL := matches[1]
-	// Find the path starting from /
-	for i, ch := range fullURL {
-		if ch == '/' && i > 8 { // skip "https://"
-			return fullURL[i:]
-		}
-	}
-	return ""
+	// Prefer the absolute Link URL so GHE bases with /api/v3 are not doubled.
+	return matches[1]
 }

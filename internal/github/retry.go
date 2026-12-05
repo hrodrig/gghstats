@@ -7,6 +7,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -64,7 +65,7 @@ func (c *Client) doGetWithRetry(ctx context.Context, path, accept string) (*http
 			return nil, err
 		}
 
-		resp, err := c.doGet(path, accept)
+		resp, err := c.doGet(ctx, path, accept)
 		lastResp, lastErr = resp, err
 
 		if err == nil && resp != nil && resp.StatusCode == http.StatusOK {
@@ -107,8 +108,13 @@ func shouldRetry(resp *http.Response, err error) bool {
 	case http.StatusTooManyRequests:
 		return true
 	case http.StatusForbidden:
-		// GitHub returns 403 for rate-limit only when X-RateLimit-Remaining == 0.
-		if rem := resp.Header.Get("X-RateLimit-Remaining"); rem == "" || rem == "0" {
+		// Primary rate limit: Remaining == 0 (or missing). Secondary limits often
+		// keep Remaining > 0 but send Retry-After — still retry when hinted.
+		rem := resp.Header.Get("X-RateLimit-Remaining")
+		if rem == "" || rem == "0" {
+			return true
+		}
+		if ra := strings.TrimSpace(resp.Header.Get("Retry-After")); ra != "" {
 			return true
 		}
 		return false

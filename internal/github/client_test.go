@@ -369,8 +369,8 @@ func TestNextPagePath(t *testing.T) {
 		want   string
 	}{
 		{"", ""},
-		{`<https://api.github.com/user/repos?page=2>; rel="next"`, "/user/repos?page=2"},
-		{`<https://api.github.com/user/repos?page=2>; rel="next", <https://api.github.com/user/repos?page=5>; rel="last"`, "/user/repos?page=2"},
+		{`<https://api.github.com/user/repos?page=2>; rel="next"`, "https://api.github.com/user/repos?page=2"},
+		{`<https://api.github.com/user/repos?page=2>; rel="next", <https://api.github.com/user/repos?page=5>; rel="last"`, "https://api.github.com/user/repos?page=2"},
 		{`<https://api.github.com/user/repos?page=5>; rel="last"`, ""},
 	}
 	for _, tt := range tests {

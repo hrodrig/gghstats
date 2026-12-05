@@ -12,6 +12,19 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - **`serve --mcp` with HTML dashboard (`#197`):** register `/mcp` with explicit HTTP methods so Go 1.22+ ServeMux no longer panics against `GET /`.
 - **Whitelist fail-closed (`#198`):** invalid `GGHSTATS_WHITELIST` CIDR aborts `serve` instead of silently disabling the allowlist.
 - **Alert webhook logs (`#199`):** strip `url.Error` request URLs so Slack/Discord/Teams webhook secrets are not logged on delivery failure.
+- **Restore rollback copy (`#200`):** pre-restore `.bak` uses `VACUUM INTO` so dirty WAL contents are preserved before `-wal`/`-shm` are removed.
+- **MCP rw token + forwarded guard (`#202`):** `--mcp-mode rw` always requires `--mcp-token`; tokenless `/mcp` rejects `X-Forwarded-For` / `Forwarded` (Settings posture).
+- **Reverse proxy credentials (`#203`):** strip request `Authorization` and response `Set-Cookie` on proxied traffic (backends must be fully trusted).
+- **MCP repo names (`#204`):** validate `owner/name` before tracked/featured mutations (reject path-like names).
+- **API token scope + Compose bind (`#201`):** document that `GGHSTATS_API_TOKEN` is API-only (not the HTML dashboard); local Compose publishes `127.0.0.1` only; warn when `REPORT_PRIVATE` + non-loopback HTML.
+- **Sync reliability (`#205`):** cancelable GitHub GETs; surface referrer/path/star persist errors; log repo+error on worker failure; wait for sync on shutdown.
+- **GitHub client (`#206`):** Link pagination keeps absolute URLs (no GHE `/api/v3` doubling); retry secondary **403** when `Retry-After` is set.
+- **Backup missing DB (`#207`):** `backup --db` fails if the source file does not exist (no empty DB / exit 0).
+- **ListReportRepos (`#208`):** filter report visibility in SQL (no per-repo N+1).
+- **Settings CSRF / Host (`#209`):** require `application/json` and matching `Origin` on Settings POST; reject non-loopback `Host` on loopback binds.
+- **SMTP STARTTLS (`#210`):** attempt STARTTLS on non-587 ports when the server advertises it.
+- **Rate-limit probes (`#211`):** `/api/v1/healthz` and badges share the rate limiter (still whitelist-exempt for embeds).
+- **CSP default + HTML errors (`#212`):** default CSP enforce when HeadHTML is empty; generic HTML 500/400 bodies (details in logs).
 
 ## [1.7.1] - 2026-12-05
 

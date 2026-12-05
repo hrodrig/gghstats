@@ -61,7 +61,8 @@ func (s *SMTP) Send(ctx context.Context, p Payload) error {
 	case port == 587:
 		return s.sendSTARTTLS(ctx, addr, auth, from, to, msg, port)
 	default:
-		return s.sendPlain(ctx, addr, auth, from, to, msg)
+		// Prefer STARTTLS when advertised on other submission ports.
+		return s.sendSTARTTLSOptional(ctx, addr, auth, from, to, msg)
 	}
 }
 
@@ -217,6 +218,30 @@ func (s *SMTP) sendSTARTTLS(ctx context.Context, addr string, auth smtp.Auth, fr
 		}
 	case !s.AllowPlaintext:
 		return fmt.Errorf("smtp: server does not support STARTTLS (refusing plaintext on port %d)", port)
+	}
+	if err := s.smtpAuthenticate(ctx, client, auth); err != nil {
+		return err
+	}
+	return deliverSMTP(ctx, client, from, to, msg)
+}
+
+func (s *SMTP) sendSTARTTLSOptional(ctx context.Context, addr string, auth smtp.Auth, from string, to []string, msg []byte) error {
+	conn, err := s.dialTCP(ctx, addr)
+	if err != nil {
+		return err
+	}
+	client, err := s.newSMTPClient(ctx, conn)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	if err := smtpCheckCtx(ctx); err != nil {
+		return err
+	}
+	if ok, _ := client.Extension("STARTTLS"); ok {
+		if err := client.StartTLS(s.tlsConfig()); err != nil {
+			return fmt.Errorf("smtp STARTTLS: %w", err)
+		}
 	}
 	if err := s.smtpAuthenticate(ctx, client, auth); err != nil {
 		return err
