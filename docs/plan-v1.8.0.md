@@ -10,8 +10,8 @@ Parent: [ROADMAP.md](../ROADMAP.md) · Spec: [SPEC.md](../SPEC.md) · Prior band
 
 | Track | Issue | Goal |
 |-------|-------|------|
-| **Upstream stale / write-guard** | [#80](https://github.com/hrodrig/gghstats/issues/80) | Complete remaining items from #80 (partially resolved: `upstream_stale` detection + banner landed; finish remaining write-guard / alert / edge-case items). |
-| **Multi-account / identity follow-ups** | [#86](https://github.com/hrodrig/gghstats/issues/86) | Optional multi-token / multi-account support and any `migrateV10` cleanup deferred from v1.7.0. |
+| **Upstream stale / write-guard** | [#194](https://github.com/hrodrig/gghstats/issues/194) (ex-#80) | MVP detect/banner/alert shipped (1.6.3/1.6.4); finish **write-guard** (quarantine frozen API windows) on #194. |
+| **Multi-account / identity follow-ups** | [#194](https://github.com/hrodrig/gghstats/issues/194) (ex-#86) | Optional multi-token / multi-account support and any `migrateV10` cleanup deferred from v1.7.0. |
 
 ---
 
@@ -21,7 +21,7 @@ These are **not** release blockers for v1.7.1; track them here unless they land 
 
 | Item | Status | Notes |
 |------|--------|-------|
-| **#80 write-guard / alert / edge cases** | Open | `upstream_stale` detection + banner shipped; finish write-guard and alert paths. |
+| **#194 write-guard** (ex-#80) | Open | `upstream_stale` MVP shipped; finish write-guard / quarantine on frozen windows. |
 | **CSP nonces, upsert unification, `FilterFeatured` escaping, alias validation** | In progress (`#187`) | Landing in `[Unreleased]`; verify and close. |
 | **Workflow `concurrency:`, pinned `gocyclo`, forced `GOPROXY`** | In progress (`#187`) | CI hygiene; no user-facing impact. |
 | **BSD ports data layout** | In progress (`#187`) | OpenBSD aligned with FreeBSD (`/var/db/gghstats`, `/var/log/gghstats.log`); `testing/platforms` still uses `/var/lib/gghstats` for all hosts — revisit if BSD lab runs diverge. |
@@ -29,6 +29,6 @@ These are **not** release blockers for v1.7.1; track them here unless they land 
 
 ## Exit criteria
 
-- [ ] #80 remaining items closed or explicitly deferred with rationale
-- [ ] #86 follow-ups (multi-token / `migrateV10`) scoped, or moved to a later band
+- [ ] #194 write-guard closed or explicitly deferred with rationale
+- [ ] #194 follow-ups (multi-token / `migrateV10`; spun from #86) scoped, or moved to a later band
 - [ ] `plan ↔ ROADMAP ↔ SPEC ↔ CHANGELOG` in lockstep
