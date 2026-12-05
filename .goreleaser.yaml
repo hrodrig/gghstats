@@ -67,6 +67,7 @@ signs:
     certificate: "${artifact}.pem"
     args:
       - sign-blob
+      - "--new-bundle-format=false"
       - "--output-signature=${signature}"
       - "--output-certificate=${certificate}"
       - "${artifact}"
