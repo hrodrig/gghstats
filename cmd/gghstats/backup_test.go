@@ -2,6 +2,7 @@ package main
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/hrodrig/gghstats/internal/store"
@@ -49,5 +50,16 @@ func TestRunBackupMissingOutput(t *testing.T) {
 func TestRunRestoreMissingInput(t *testing.T) {
 	if err := runRestore(nil); err == nil {
 		t.Fatal("expected error")
+	}
+}
+
+
+func TestRunBackupMissingDB(t *testing.T) {
+	dir := t.TempDir()
+	missing := filepath.Join(dir, "nope.db")
+	out := filepath.Join(dir, "out.db")
+	err := runBackup([]string{"--db", missing, "--output", out})
+	if err == nil || !strings.Contains(err.Error(), "does not exist") {
+		t.Fatalf("err=%v, want does not exist", err)
 	}
 }

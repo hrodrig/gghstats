@@ -253,6 +253,19 @@ func collectFeatures(cfg serveConfig) collector.ServeFeatures {
 	}
 }
 
+// cspEnforcedForStartup mirrors server CSP default: enforce when mode is empty/enforce
+// and HeadHTML is empty; report-only keeps the old posture.
+func cspEnforcedForStartup(cspMode, headHTML string) bool {
+	mode := strings.ToLower(strings.TrimSpace(cspMode))
+	if mode == "report-only" || mode == "report_only" {
+		return false
+	}
+	if strings.TrimSpace(headHTML) != "" {
+		return false
+	}
+	return mode == "" || mode == "enforce"
+}
+
 func runServe(args []string) error {
 	cfg := loadServeConfig()
 
@@ -377,7 +390,7 @@ func runServe(args []string) error {
 			WhitelistEnabled:         whitelist != nil,
 			TrustedProxiesConfigured: trusted.Configured(),
 			CORSConfigured:           len(corsOrigins) > 0,
-			CSPEnforced:              (cfg.CSPMode == "" || strings.EqualFold(strings.TrimSpace(cfg.CSPMode), "enforce")) && strings.TrimSpace(cfg.HeadHTML) == "" && !strings.EqualFold(strings.TrimSpace(cfg.CSPMode), "report-only"),
+			CSPEnforced:              cspEnforcedForStartup(cfg.CSPMode, cfg.HeadHTML),
 			CustomCSSConfigured:      cssAbs != "",
 			ReverseProxyConfigured:   len(reverseProxyRules) > 0,
 			AlertsConfigured:         len(alertSenders) > 0 && len(alertRules) > 0,

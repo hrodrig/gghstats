@@ -1340,6 +1340,27 @@ var listReposQueryBySort = map[string]listReposQueryPair{
 	"clones_30d":   {(*Store).queryListReposClones30dAsc, (*Store).queryListReposClones30dDesc},
 }
 
+// listReposOrderByKey maps whitelisted sort:direction pairs to ORDER BY clauses
+// for ListReportRepos (visibility filter + order in one SQL).
+var listReposOrderByKey = map[string]string{
+	"name:asc":          listReposOrderNameAsc,
+	"name:desc":         listReposOrderNameDesc,
+	"stars:asc":         listReposOrderStarsAsc,
+	"stars:desc":        listReposOrderStarsDesc,
+	"forks:asc":         listReposOrderForksAsc,
+	"forks:desc":        listReposOrderForksDesc,
+	"total_views:asc":   listReposOrderTotalViewsAsc,
+	"total_views:desc":  listReposOrderTotalViewsDesc,
+	"total_clones:asc":  listReposOrderTotalClonesAsc,
+	"total_clones:desc": listReposOrderTotalClonesDesc,
+	"clones_1d:asc":     listReposOrderClones1dAsc,
+	"clones_1d:desc":    listReposOrderClones1dDesc,
+	"clones_7d:asc":     listReposOrderClones7dAsc,
+	"clones_7d:desc":    listReposOrderClones7dDesc,
+	"clones_30d:asc":    listReposOrderClones30dAsc,
+	"clones_30d:desc":   listReposOrderClones30dDesc,
+}
+
 func (s *Store) queryListReposRows(sort, direction string) (*sql.Rows, error) {
 	pair, ok := listReposQueryBySort[sort]
 	if !ok {
@@ -1353,43 +1374,13 @@ func (s *Store) queryListReposRows(sort, direction string) (*sql.Rows, error) {
 
 // ListRepos returns all non-hidden repos with their aggregated traffic totals.
 func listReposOrderClause(sort, direction string) string {
-	key := sort + ":" + direction
-	switch key {
-	case "name:asc":
-		return listReposOrderNameAsc
-	case "name:desc":
-		return listReposOrderNameDesc
-	case "stars:asc":
-		return listReposOrderStarsAsc
-	case "stars:desc":
-		return listReposOrderStarsDesc
-	case "forks:asc":
-		return listReposOrderForksAsc
-	case "forks:desc":
-		return listReposOrderForksDesc
-	case "total_views:asc":
-		return listReposOrderTotalViewsAsc
-	case "total_views:desc":
-		return listReposOrderTotalViewsDesc
-	case "total_clones:asc":
-		return listReposOrderTotalClonesAsc
-	case "total_clones:desc":
-		return listReposOrderTotalClonesDesc
-	case "clones_1d:asc":
-		return listReposOrderClones1dAsc
-	case "clones_1d:desc":
-		return listReposOrderClones1dDesc
-	case "clones_7d:asc":
-		return listReposOrderClones7dAsc
-	case "clones_7d:desc":
-		return listReposOrderClones7dDesc
-	case "clones_30d:asc":
-		return listReposOrderClones30dAsc
-	case "clones_30d:desc":
-		return listReposOrderClones30dDesc
-	default:
-		return listReposOrderTotalViewsDesc
+	if direction != "asc" {
+		direction = "desc"
 	}
+	if c, ok := listReposOrderByKey[sort+":"+direction]; ok {
+		return c
+	}
+	return listReposOrderTotalViewsDesc
 }
 
 func (s *Store) ListRepos(sort, direction string) ([]RepoSummary, error) {
