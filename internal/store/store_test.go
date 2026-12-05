@@ -40,8 +40,8 @@ func TestVersionedMigrations(t *testing.T) {
 	if err := s.DB().QueryRow("PRAGMA user_version").Scan(&ver); err != nil {
 		t.Fatal(err)
 	}
-	if ver != 8 {
-		t.Errorf("user_version = %d, want 8", ver)
+	if ver != 9 {
+		t.Errorf("user_version = %d, want 9", ver)
 	}
 
 	// repos table should exist
@@ -178,7 +178,7 @@ func TestMigrateV8ResumesAfterPartialColumnAddition(t *testing.T) {
 		t.Fatalf("report_policy query err=%v", err)
 	}
 	var version int
-	if err := s.DB().QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != 8 {
+	if err := s.DB().QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != 9 {
 		t.Fatalf("version=%d err=%v", version, err)
 	}
 }
@@ -963,5 +963,37 @@ func TestDayCount(t *testing.T) {
 	}
 	if _, err := s.DayCount("stars", "o/r", "2026-07-01"); err == nil {
 		t.Fatal("want error for unsupported table")
+	}
+}
+
+func TestMigrateV9AndRepoAliases(t *testing.T) {
+	s, err := Open(t.TempDir() + "/test.db")
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer s.Close()
+	// Restart-safe: calling migrateV9 again should succeed without error.
+	if err := migrateV9(s.DB()); err != nil {
+		t.Fatalf("migrateV9 idempotent: %v", err)
+	}
+	if err := s.UpsertRepo("owner/new", "desc", 1, 0, 0, 0, 0, false, false, ""); err != nil {
+		t.Fatalf("UpsertRepo: %v", err)
+	}
+	if err := s.SetRepoGitHubID("owner/new", 123456); err != nil {
+		t.Fatalf("SetRepoGitHubID: %v", err)
+	}
+	var gotID int64
+	if err := s.DB().QueryRow(`SELECT github_id FROM repos WHERE name=?`, "owner/new").Scan(&gotID); err != nil || gotID != 123456 {
+		t.Fatalf("github_id = %d, err = %v; want 123456", gotID, err)
+	}
+	if err := s.RecordRepoAlias("owner/old", "owner/new", 123456); err != nil {
+		t.Fatalf("RecordRepoAlias: %v", err)
+	}
+	canonical, ok, err := s.ResolveRepoAlias("owner/old")
+	if err != nil || !ok || canonical != "owner/new" {
+		t.Fatalf("ResolveRepoAlias(owner/old) = (%q, %v, %v), want (owner/new, true, nil)", canonical, ok, err)
+	}
+	if _, ok, err := s.ResolveRepoAlias("owner/missing"); err != nil || ok {
+		t.Fatalf("ResolveRepoAlias(owner/missing) = (%v, %v), want (false, nil)", ok, err)
 	}
 }

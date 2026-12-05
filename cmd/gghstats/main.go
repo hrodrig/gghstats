@@ -117,6 +117,7 @@ var cliCommands = map[string]cliCmd{
 	"alert":    runAlert,
 	"repo":     runRepo,
 	"featured": runFeatured,
+	"mcp":      cmdMCP,
 }
 
 // runCLI runs the CLI and returns a process exit code (0 = success).
