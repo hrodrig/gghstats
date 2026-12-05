@@ -345,7 +345,6 @@ func TestSettingsRejectsNonLoopbackRequestsWhenLocalOnly(t *testing.T) {
 	}
 }
 
-
 func TestSettingsMutationGuards(t *testing.T) {
 	post := httptest.NewRequest(http.MethodPost, "/api/v1/settings", nil)
 	if settingsMutationContentTypeOK(post) {

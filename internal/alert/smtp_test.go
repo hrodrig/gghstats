@@ -318,7 +318,6 @@ func (s *fakeSMTPServer) handleConn(conn net.Conn) {
 	}
 }
 
-
 func TestSMTP_Send_optionalSTARTTLS_advertisedButUnsupported(t *testing.T) {
 	// Fake server advertises STARTTLS but rejects the upgrade; optional path must surface the error.
 	srv := startFakeSMTP(t, fakeSMTPOptions{advertiseSTARTTLS: true})

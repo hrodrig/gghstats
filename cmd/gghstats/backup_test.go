@@ -53,7 +53,6 @@ func TestRunRestoreMissingInput(t *testing.T) {
 	}
 }
 
-
 func TestRunBackupMissingDB(t *testing.T) {
 	dir := t.TempDir()
 	missing := filepath.Join(dir, "nope.db")

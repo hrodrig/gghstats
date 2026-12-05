@@ -431,7 +431,6 @@ func TestSeedDemoIfEnabled(t *testing.T) {
 	}
 }
 
-
 func TestCSPEnforcedForStartup(t *testing.T) {
 	cases := []struct {
 		mode, head string

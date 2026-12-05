@@ -194,7 +194,6 @@ func TestFeaturedCatalogWithoutCollectedRepo(t *testing.T) {
 	}
 }
 
-
 func TestListReposOrderClause(t *testing.T) {
 	cases := []struct {
 		sort, dir, want string
