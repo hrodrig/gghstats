@@ -1,6 +1,9 @@
 package main
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -83,5 +86,76 @@ func TestMCPServerModesAndReadOnlyStore(t *testing.T) {
 	}
 	if rwSrv.GetTool("add_tracked_repo") == nil {
 		t.Fatal("expected add_tracked_repo in RW mode")
+	}
+}
+
+func TestMCPToolsEndToEndAndWrapHandler(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "gghstats.db")
+	st, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	defer st.Close()
+
+	if err := st.UpsertRepo("owner/repo", "desc", 10, 2, 1, 0, 0, false, false, ""); err != nil {
+		t.Fatalf("UpsertRepo: %v", err)
+	}
+
+	srv := newMCPServer(st, true)
+	ctx := context.Background()
+
+	callTool := func(name string, args map[string]any) {
+		t.Helper()
+		payload, _ := json.Marshal(map[string]any{
+			"jsonrpc": "2.0",
+			"id":      1,
+			"method":  "tools/call",
+			"params": map[string]any{
+				"name":      name,
+				"arguments": args,
+			},
+		})
+		resp := srv.HandleMessage(ctx, payload)
+		if resp == nil {
+			t.Fatalf("%s: nil response", name)
+		}
+	}
+
+	callTool("list_tracked_repos", map[string]any{})
+	callTool("get_repo_summary", map[string]any{"repo": "owner/repo"})
+	callTool("get_traffic_timeseries", map[string]any{"repo": "owner/repo"})
+	callTool("get_top_referrers", map[string]any{"repo": "owner/repo"})
+	callTool("list_featured_repos", map[string]any{})
+	callTool("add_featured_repo", map[string]any{"repo": "owner/repo"})
+	callTool("remove_featured_repo", map[string]any{"repo": "owner/repo"})
+	callTool("add_tracked_repo", map[string]any{"repo": "owner/other", "description": "other"})
+
+	// Test wrapMCPHandler
+	base := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTeapot)
+	})
+	h, err := wrapMCPHandler(serveConfig{MCPEnabled: true, MCPMode: "ro", Host: "127.0.0.1"}, st, base)
+	if err != nil {
+		t.Fatalf("wrapMCPHandler: %v", err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusTeapot {
+		t.Fatalf("base route: got %d, want 418", rec.Code)
+	}
+
+	mcpReq := httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewReader([]byte(`{}`)))
+	mcpRec := httptest.NewRecorder()
+	h.ServeHTTP(mcpRec, mcpReq)
+	if mcpRec.Code == http.StatusTeapot {
+		t.Fatalf("/mcp route should not fall through to base handler")
+	}
+
+	if _, err := wrapMCPHandler(serveConfig{MCPEnabled: true, MCPMode: "invalid", Host: "127.0.0.1"}, st, base); err == nil {
+		t.Fatal("expected error for invalid mcp-mode")
+	}
+	if _, err := wrapMCPHandler(serveConfig{MCPEnabled: true, MCPMode: "rw", Host: "0.0.0.0"}, st, base); err == nil {
+		t.Fatal("expected error for rw on non-loopback without token")
 	}
 }
