@@ -152,7 +152,9 @@ a.app-brutal-site-brand:focus-visible {
     top: 0;
     align-self: flex-start;
     height: 100vh;
+    height: 100dvh;
     max-height: 100vh;
+    max-height: 100dvh;
     overflow-y: auto;
   }
 }
@@ -348,6 +350,8 @@ html[data-bs-theme="dark"] .app-brutal-stat {
 /* Chart cards: extra rigid drop shadow (stacked window) */
 .app-brutalist .app-brutal-chart-card {
   overflow: hidden;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
   box-shadow: var(--brutal-shadow), 4px 4px 0 var(--brutal-shadow-core) !important;
 }
 
