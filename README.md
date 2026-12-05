@@ -553,7 +553,7 @@ Remote client config (when exposed behind TLS; see **[gghstats-selfhosted](https
 }
 ```
 
-**Security notes:** keep `--mode ro` unless an agent needs to mutate tracked/featured repos; never expose `--mode rw` or `/mcp` on a non-loopback interface without `--token` / `GGHSTATS_MCP_TOKEN` and TLS at your reverse proxy.
+**Security notes:** keep `--mode ro` unless an agent needs to mutate tracked/featured repos; **`rw` always requires `--token` / `GGHSTATS_MCP_TOKEN`**. Never expose `/mcp` on a non-loopback interface without a token and TLS at your reverse proxy. Tokenless loopback `/mcp` rejects forwarded client headers (`X-Forwarded-For` / `Forwarded`).
 
 [Back to top](#gghstats)
 

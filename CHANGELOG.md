@@ -13,6 +13,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - **Whitelist fail-closed (`#198`):** invalid `GGHSTATS_WHITELIST` CIDR aborts `serve` instead of silently disabling the allowlist.
 - **Alert webhook logs (`#199`):** strip `url.Error` request URLs so Slack/Discord/Teams webhook secrets are not logged on delivery failure.
 - **Restore rollback copy (`#200`):** pre-restore `.bak` uses `VACUUM INTO` so dirty WAL contents are preserved before `-wal`/`-shm` are removed.
+- **MCP rw token + forwarded guard (`#202`):** `--mcp-mode rw` always requires `--mcp-token`; tokenless `/mcp` rejects `X-Forwarded-For` / `Forwarded` (Settings posture).
+- **Reverse proxy credentials (`#203`):** strip request `Authorization` and response `Set-Cookie` on proxied traffic (backends must be fully trusted).
+- **MCP repo names (`#204`):** validate `owner/name` before tracked/featured mutations (reject path-like names).
 
 ## [1.7.1] - 2026-12-05
 

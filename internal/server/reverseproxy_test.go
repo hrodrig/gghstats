@@ -55,21 +55,26 @@ func TestParseReverseProxyRules(t *testing.T) {
 
 func TestReverseProxyHandlerStripsAuthCredentials(t *testing.T) {
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprintf(w, "token=%q cookie=%q", r.Header.Get("x-api-token"), r.Header.Get("Cookie"))
+		fmt.Fprintf(w, "auth=%q token=%q cookie=%q", r.Header.Get("Authorization"), r.Header.Get("x-api-token"), r.Header.Get("Cookie"))
+		w.Header().Set("Set-Cookie", "evil=1; Path=/")
 	}))
 	defer backend.Close()
 
 	handler := newReverseProxyHandler(ReverseProxyRule{Local: "/kiko", URL: backend.URL})
 	req := httptest.NewRequest(http.MethodGet, "/kiko/x", nil)
+	req.Header.Set("Authorization", "Bearer upstream-secret")
 	req.Header.Set("x-api-token", "secret-token")
 	req.AddCookie(&http.Cookie{Name: settingsSessionCookieName, Value: "session-value"})
 	req.AddCookie(&http.Cookie{Name: "keep-me", Value: "1"})
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, req)
 	body := strings.TrimSpace(w.Body.String())
-	want := `token="" cookie="keep-me=1"`
+	want := `auth="" token="" cookie="keep-me=1"`
 	if body != want {
 		t.Fatalf("got %q, want %q", body, want)
+	}
+	if got := w.Header().Get("Set-Cookie"); got != "" {
+		t.Fatalf("Set-Cookie should be stripped, got %q", got)
 	}
 }
 
