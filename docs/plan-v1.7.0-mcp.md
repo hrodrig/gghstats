@@ -1,6 +1,6 @@
 # Plan detail — MCP server (#97) for v1.7.0
 
-**Status:** Open — design locked for band planning; implement on topic branches.  
+**Status:** **Implemented, but shipped incomplete in the yanked `v1.7.0` tag.** Hardening (auth off-loopback, report-visibility scoping, `--max-days` / `--max-rows`, `/mcp` under the whitelist/rate-limit chain) lands in **v1.7.1** (`#169`, `#184`; see [CHANGELOG.md](../CHANGELOG.md) `[Unreleased]`). Do not install `v1.7.0`; use **v1.6.10** until **v1.7.1**.  
 **Issue:** [#97](https://github.com/hrodrig/gghstats/issues/97)  
 **Band plan:** [plan-v1.7.0.md](plan-v1.7.0.md)  
 **Normative after ship:** SPEC.md (new § MCP) + man page + README

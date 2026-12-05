@@ -157,7 +157,7 @@ make clean=package clean
 make package FETCH_PACKAGES=No    # must log "Building package for gghstats-…"
 make install                      # expect: new rcscripts … /etc/rc.d/gghstats
 
-mkdir -p /etc/gghstats /var/lib/gghstats
+mkdir -p /etc/gghstats /var/db/gghstats
 cp /usr/local/share/examples/gghstats/gghstats.env.example /etc/gghstats/gghstats.env
 vi /etc/gghstats/gghstats.env
 chmod 600 /etc/gghstats/gghstats.env

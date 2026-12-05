@@ -28,12 +28,18 @@ type Options struct {
 // abort the cycle. The returned RunResult always describes the cycle
 // (even when err != nil from resolve failure).
 func Run(gh *github.Client, db *store.Store, opts Options, rec ErrRecorder) (RunResult, error) {
+	return RunContext(context.Background(), gh, db, opts, rec)
+}
+
+// RunContext is Run with cancellation: when ctx is done (e.g. SIGTERM), in-flight
+// GitHub requests are aborted and no further repos are started.
+func RunContext(ctx context.Context, gh *github.Client, db *store.Store, opts Options, rec ErrRecorder) (RunResult, error) {
 	result := RunResult{RateLimitRemaining: -1}
 	if gh != nil {
 		result.RateLimitRemaining = gh.LastRateLimitRemaining()
 	}
 
-	repos, err := resolveTracked(gh, db, opts)
+	repos, err := resolveTracked(ctx, gh, db, opts)
 	if err != nil {
 		result.Unreachable = isUnreachableErr(err)
 		result.Success = false
@@ -50,11 +56,11 @@ func Run(gh *github.Client, db *store.Store, opts Options, rec ErrRecorder) (Run
 	slog.Info("sync started", "repos", len(repos), "date", today, "workers", workerCount(opts.Workers))
 
 	counter := newRepoFailCounter(rec)
-	runWorkers(context.Background(), repos, workerOptions{
+	runWorkers(ctx, repos, workerOptions{
 		Workers: workerCount(opts.Workers),
 		Metrics: counter,
 		Work: func(ctx context.Context, r github.Repo) error {
-			return syncRepo(gh, db, r, today, opts.SyncStars, counter)
+			return syncRepo(ctx, gh, db, r, today, opts.SyncStars, counter)
 		},
 	})
 
@@ -69,7 +75,7 @@ func Run(gh *github.Client, db *store.Store, opts Options, rec ErrRecorder) (Run
 	}
 
 	if gh != nil {
-		if err := syncFeaturedMeta(gh, db); err != nil {
+		if err := syncFeaturedMeta(ctx, gh, db); err != nil {
 			slog.Warn("featured metadata sync failed", "error", err)
 		}
 	}
@@ -109,7 +115,7 @@ func workerCount(n int) int {
 	return n
 }
 
-func resolveRepos(gh *github.Client, opts Options) ([]github.Repo, error) {
+func resolveRepos(ctx context.Context, gh *github.Client, opts Options) ([]github.Repo, error) {
 	if len(opts.Repos) > 0 {
 		// Build minimal Repo structs for explicit list — metadata will be fetched per-repo
 		var repos []github.Repo
@@ -119,7 +125,7 @@ func resolveRepos(gh *github.Client, opts Options) ([]github.Repo, error) {
 		return repos, nil
 	}
 
-	all, err := gh.ListRepos(opts.IncludePrivate)
+	all, err := gh.ListReposCtx(ctx, opts.IncludePrivate)
 	if err != nil {
 		return nil, err
 	}
@@ -131,30 +137,30 @@ func resolveRepos(gh *github.Client, opts Options) ([]github.Repo, error) {
 	return applyFilter(all, opts.Filter), nil
 }
 
-func syncRepo(gh *github.Client, db *store.Store, repo github.Repo, today string, syncStars bool, rec ErrRecorder) error {
+func syncRepo(ctx context.Context, gh *github.Client, db *store.Store, repo github.Repo, today string, syncStars bool, rec ErrRecorder) error {
 	slog.Info("syncing repository")
 
-	repo, err := ensureRepoMetadata(gh, repo, rec)
+	repo, err := ensureRepoMetadata(ctx, gh, repo, rec)
 	if err != nil {
 		return err
 	}
-	if err := upsertRepoRecord(gh, db, repo, rec); err != nil {
+	if err := upsertRepoRecord(ctx, gh, db, repo, rec); err != nil {
 		return err
 	}
 	// Use the post-metadata / post-rename canonical name for every write so
 	// traffic is not left under a stale owner/name (#174 / W24).
 	name := repo.FullName
-	trafficErr := syncRepoTraffic(gh, db, name, rec)
-	syncRepoSnapshots(gh, db, name, today, rec)
-	syncRepoStars(gh, db, repo, name, today, syncStars, rec)
+	trafficErr := syncRepoTraffic(ctx, gh, db, name, rec)
+	syncRepoSnapshots(ctx, gh, db, name, today, rec)
+	syncRepoStars(ctx, gh, db, repo, name, today, syncStars, rec)
 	return trafficErr
 }
 
-func ensureRepoMetadata(gh *github.Client, repo github.Repo, rec ErrRecorder) (github.Repo, error) {
+func ensureRepoMetadata(ctx context.Context, gh *github.Client, repo github.Repo, rec ErrRecorder) (github.Repo, error) {
 	if repo.ID != 0 {
 		return repo, nil
 	}
-	meta, err := gh.Repo(repo.FullName)
+	meta, err := gh.RepoCtx(ctx, repo.FullName)
 	if err != nil {
 		recordSyncErr(rec, "repo_meta")
 		return repo, fmt.Errorf("repo metadata: %w", err)
@@ -162,18 +168,8 @@ func ensureRepoMetadata(gh *github.Client, repo github.Repo, rec ErrRecorder) (g
 	return *meta, nil
 }
 
-func upsertRepoRecord(gh *github.Client, db *store.Store, repo github.Repo, rec ErrRecorder) error {
+func upsertRepoRecord(ctx context.Context, gh *github.Client, db *store.Store, repo github.Repo, rec ErrRecorder) error {
 	name := repo.FullName
-	prs, err := gh.OpenPullRequests(name)
-	if err != nil {
-		recordSyncErr(rec, "open_prs")
-		slog.Warn("open PRs failed")
-		prs = nil
-	}
-	issuesOnly := repo.OpenIssuesCount - len(prs)
-	if issuesOnly < 0 {
-		issuesOnly = 0
-	}
 	if repo.ID > 0 {
 		if oldName, found, err := db.RepoNameByGitHubID(repo.ID); err != nil {
 			return fmt.Errorf("lookup repo by github_id: %w", err)
@@ -183,10 +179,11 @@ func upsertRepoRecord(gh *github.Client, db *store.Store, repo github.Repo, rec 
 			}
 		}
 	}
+	issues, prs := openIssueAndPRCounts(ctx, gh, db, repo, rec)
 	if err := db.UpsertRepoWithVisibility(
 		name, repo.DescriptionOrEmpty(),
 		repo.StargazersCount, repo.ForksCount, repo.WatchersCount,
-		issuesOnly, len(prs),
+		issues, prs,
 		repo.Fork, repo.Archived,
 		repo.ParentFullName(), store.NormalizeGitHubVisibility(repo.Visibility, repo.Private),
 	); err != nil {
@@ -200,10 +197,32 @@ func upsertRepoRecord(gh *github.Client, db *store.Store, repo github.Repo, rec 
 	return nil
 }
 
-func syncRepoTraffic(gh *github.Client, db *store.Store, name string, rec ErrRecorder) error {
+// openIssueAndPRCounts splits GitHub's open_issues_count (issues + PRs) into
+// issues and PRs. When the PR listing fails, previously stored counts are kept
+// rather than reporting prs=0 and inflating issues (W28). With no stored row,
+// it falls back to the combined count as issues.
+func openIssueAndPRCounts(ctx context.Context, gh *github.Client, db *store.Store, repo github.Repo, rec ErrRecorder) (issues, prs int) {
+	name := repo.FullName
+	list, err := gh.OpenPullRequestsCtx(ctx, name)
+	if err != nil {
+		recordSyncErr(rec, "open_prs")
+		slog.Warn("open PRs failed")
+		if prevIssues, prevPRs, found, readErr := db.RepoIssuePRCounts(name); readErr == nil && found {
+			return prevIssues, prevPRs
+		}
+		return repo.OpenIssuesCount, 0
+	}
+	issues = repo.OpenIssuesCount - len(list)
+	if issues < 0 {
+		issues = 0
+	}
+	return issues, len(list)
+}
+
+func syncRepoTraffic(ctx context.Context, gh *github.Client, db *store.Store, name string, rec ErrRecorder) error {
 	now := time.Now().UTC()
 	var errs []error
-	views, err := gh.Views(name)
+	views, err := gh.ViewsCtx(ctx, name)
 	if err != nil {
 		recordSyncErr(rec, "views")
 		slog.Warn("views failed")
@@ -222,7 +241,7 @@ func syncRepoTraffic(gh *github.Client, db *store.Store, name string, rec ErrRec
 			errs = append(errs, fmt.Errorf("persist views: %w", err))
 		}
 	}
-	clones, err := gh.Clones(name)
+	clones, err := gh.ClonesCtx(ctx, name)
 	if err != nil {
 		recordSyncErr(rec, "clones")
 		slog.Warn("clones failed")
@@ -244,8 +263,8 @@ func syncRepoTraffic(gh *github.Client, db *store.Store, name string, rec ErrRec
 	return errors.Join(errs...)
 }
 
-func syncRepoSnapshots(gh *github.Client, db *store.Store, name, today string, rec ErrRecorder) {
-	refs, err := gh.Referrers(name)
+func syncRepoSnapshots(ctx context.Context, gh *github.Client, db *store.Store, name, today string, rec ErrRecorder) {
+	refs, err := gh.ReferrersCtx(ctx, name)
 	if err != nil {
 		recordSyncErr(rec, "referrers")
 		slog.Warn("referrers failed")
@@ -254,7 +273,7 @@ func syncRepoSnapshots(gh *github.Client, db *store.Store, name, today string, r
 			db.UpsertReferrer(name, today, r.Referrer, r.Count, r.Uniques)
 		}
 	}
-	paths, err := gh.PopularPaths(name)
+	paths, err := gh.PopularPathsCtx(ctx, name)
 	if err != nil {
 		recordSyncErr(rec, "paths")
 		slog.Warn("paths failed")
@@ -265,9 +284,9 @@ func syncRepoSnapshots(gh *github.Client, db *store.Store, name, today string, r
 	}
 }
 
-func syncRepoStars(gh *github.Client, db *store.Store, repo github.Repo, name, today string, syncStars bool, rec ErrRecorder) {
+func syncRepoStars(ctx context.Context, gh *github.Client, db *store.Store, repo github.Repo, name, today string, syncStars bool, rec ErrRecorder) {
 	if !syncStars {
-		db.UpsertStar(name, today, repo.StargazersCount)
+		db.SetStar(name, today, repo.StargazersCount)
 		return
 	}
 
@@ -293,10 +312,10 @@ func syncRepoStars(gh *github.Client, db *store.Store, repo github.Repo, name, t
 	}
 
 	if !cursor.Synced || current < cursor.LastSeenStarCount || historyBehind {
-		syncStarsFull(gh, db, name, current, historyMax, historyBehind, rec)
+		syncStarsFull(ctx, gh, db, name, current, historyMax, historyBehind, rec)
 		return
 	}
-	syncStarsIncremental(gh, db, name, current, cursor, rec)
+	syncStarsIncremental(ctx, gh, db, name, current, cursor, rec)
 }
 
 // starHistoryBehindKPI is true when SQLite series lags metadata while the cursor
@@ -306,8 +325,8 @@ func starHistoryBehindKPI(cursor store.StarSyncCursor, historyMax, current int) 
 		(cursor.LastSeenStarCount == current || historyMax < cursor.LastSeenStarCount)
 }
 
-func syncStarsFull(gh *github.Client, db *store.Store, name string, current, historyMax int, historyBehind bool, rec ErrRecorder) {
-	stars, err := gh.Stargazers(name)
+func syncStarsFull(ctx context.Context, gh *github.Client, db *store.Store, name string, current, historyMax int, historyBehind bool, rec ErrRecorder) {
+	stars, err := gh.StargazersCtx(ctx, name)
 	if err != nil {
 		recordSyncErr(rec, "stargazers")
 		slog.Warn("stargazers failed")
@@ -324,9 +343,9 @@ func syncStarsFull(gh *github.Client, db *store.Store, name string, current, his
 	slog.Info("stargazers synced", "mode", mode, "stars", len(stars), "count", current, "history_max", historyMax)
 }
 
-func syncStarsIncremental(gh *github.Client, db *store.Store, name string, current int, cursor store.StarSyncCursor, rec ErrRecorder) {
+func syncStarsIncremental(ctx context.Context, gh *github.Client, db *store.Store, name string, current int, cursor store.StarSyncCursor, rec ErrRecorder) {
 	delta := current - cursor.LastSeenStarCount
-	stars, err := gh.StargazersRecent(name, delta, cursor.LastStarredAt)
+	stars, err := gh.StargazersRecentCtx(ctx, name, delta, cursor.LastStarredAt)
 	if err != nil {
 		recordSyncErr(rec, "stargazers")
 		slog.Warn("stargazers failed")
@@ -370,7 +389,7 @@ func storeStarHistory(db *store.Store, repo string, stars []github.Star) {
 	for _, s := range sorted {
 		cumulative++
 		date := s.StarredAt.UTC().Format("2006-01-02")
-		db.UpsertStar(repo, date, cumulative)
+		db.SetStar(repo, date, cumulative)
 	}
 }
 
@@ -385,7 +404,7 @@ func storeStarHistoryIncremental(db *store.Store, repo string, newStars []github
 	})
 	for i, s := range sorted {
 		date := s.StarredAt.UTC().Format("2006-01-02")
-		db.UpsertStar(repo, date, baseCount+i+1)
+		db.SetStar(repo, date, baseCount+i+1)
 	}
 }
 

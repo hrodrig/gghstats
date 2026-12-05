@@ -16,6 +16,8 @@ Wants=network.target
 
 [Service]
 Type=simple
+User=gghstats
+Group=gghstats
 # .deb/.rpm install to /usr/bin. For manual install to /usr/local/bin, change path.
 EnvironmentFile=/etc/gghstats/gghstats.env
 WorkingDirectory=/var/lib/gghstats
@@ -23,9 +25,20 @@ ExecStart=/usr/bin/gghstats serve
 Restart=on-failure
 RestartSec=30
 
-# Optional: dedicated user (create with: useradd -r -d /var/lib/gghstats -s /usr/sbin/nologin gghstats)
-# User=gghstats
-# Group=gghstats
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/gghstats
 
 [Install]
 WantedBy=multi-user.target

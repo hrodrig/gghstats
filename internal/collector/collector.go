@@ -133,11 +133,14 @@ func createBody(cfg ServeFeatures) (*bytes.Buffer, error) {
 	return buf, nil
 }
 
-// hashConfig produces a short, one-way fingerprint of the full serve
-// configuration for deduplication. It is not reversible.
+// hashConfig produces a short, one-way fingerprint of the serve feature flags
+// for deduplication. Host and Port are deliberately excluded so the hash cannot
+// act as a stable host/port identifier. It is not reversible.
 func hashConfig(cfg ServeFeatures) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "%v", cfg) // %v of struct → field:value pairs, order-stable
+	fmt.Fprintf(h, "%t|%t|%t|%t|%t|%t|%t|%t",
+		cfg.BadgePublic, cfg.MetricsEnabled, cfg.MetricsPerRepo, cfg.SyncOnStartup,
+		cfg.HasAPIToken, cfg.HasPublicURL, cfg.HasCustomCSS, cfg.RateLimitEnabled)
 	return fmt.Sprintf("%x", h.Sum(nil))[:16]
 }
 

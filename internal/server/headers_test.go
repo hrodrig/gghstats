@@ -49,6 +49,85 @@ func TestSecurityHeadersCSPEnforce(t *testing.T) {
 	}
 }
 
+func cspDirective(csp, name string) string {
+	for _, part := range strings.Split(csp, ";") {
+		part = strings.TrimSpace(part)
+		if strings.HasPrefix(part, name+" ") {
+			return part
+		}
+	}
+	return ""
+}
+
+func TestSecurityHeadersCSPNonceNoUnsafeInline(t *testing.T) {
+	var ctxNonce string
+	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctxNonce = cspNonceFromContext(r.Context())
+		w.WriteHeader(http.StatusNoContent)
+	})
+	h := securityHeadersMiddleware(Config{CSPMode: "enforce"}, inner)
+
+	nonces := map[string]bool{}
+	for i := 0; i < 2; i++ {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
+		csp := w.Header().Get("Content-Security-Policy")
+		if ctxNonce == "" {
+			t.Fatal("expected nonce in request context")
+		}
+		script := cspDirective(csp, "script-src")
+		style := cspDirective(csp, "style-src")
+		if !strings.Contains(script, "'nonce-"+ctxNonce+"'") {
+			t.Fatalf("script-src missing request nonce: %q", script)
+		}
+		if strings.Contains(script, "'unsafe-inline'") || strings.Contains(style, "'unsafe-inline'") {
+			t.Fatalf("CSP must not allow unsafe-inline: %q", csp)
+		}
+		for _, host := range []string{"https://unpkg.com", "https://cdn.jsdelivr.net"} {
+			if !strings.Contains(script, host) {
+				t.Errorf("script-src missing %s: %q", host, script)
+			}
+		}
+		nonces[ctxNonce] = true
+	}
+	if len(nonces) != 2 {
+		t.Fatal("expected a distinct nonce per request")
+	}
+}
+
+func TestInlineScriptsCarryNonce(t *testing.T) {
+	db := testStore(t)
+	if err := db.UpsertRepo("a/b", "x", 1, 0, 1, 0, 0, false, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	cfg := Config{CSPMode: "enforce", Store: db, DisableMetrics: true}
+	srv := httptest.NewServer(New(cfg))
+	defer srv.Close()
+	for _, path := range []string{"/", "/h2h", "/a/b"} {
+		resp, err := http.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var buf bytes.Buffer
+		_, _ = buf.ReadFrom(resp.Body)
+		_ = resp.Body.Close()
+		csp := resp.Header.Get("Content-Security-Policy")
+		script := cspDirective(csp, "script-src")
+		i := strings.Index(script, "'nonce-")
+		if i < 0 {
+			t.Fatalf("%s: no nonce in CSP %q", path, csp)
+		}
+		nonce := strings.SplitN(script[i+len("'nonce-"):], "'", 2)[0]
+		body := buf.String()
+		if !strings.Contains(body, `<script nonce="`+nonce+`">`) {
+			t.Errorf("%s: inline script missing nonce %q", path, nonce)
+		}
+		if strings.Contains(body, "<script>") {
+			t.Errorf("%s: found inline <script> without nonce", path)
+		}
+	}
+}
+
 func TestSecurityHeadersCSPEnforceWithHeadHTML(t *testing.T) {
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)

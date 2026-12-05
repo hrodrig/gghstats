@@ -101,7 +101,7 @@ func TestMCPServerModesAndReadOnlyStore(t *testing.T) {
 	defer roStore.Close()
 
 	scope := store.ReportVisibility{}
-	roSrv := newMCPServer(roStore, false, scope)
+	roSrv := newMCPServer(roStore, false, scope, mcpLimits{})
 	if roSrv.GetTool("list_tracked_repos") == nil {
 		t.Fatal("expected list_tracked_repos in RO mode")
 	}
@@ -109,7 +109,7 @@ func TestMCPServerModesAndReadOnlyStore(t *testing.T) {
 		t.Fatal("did not expect add_featured_repo in RO mode")
 	}
 
-	rwSrv := newMCPServer(roStore, true, scope)
+	rwSrv := newMCPServer(roStore, true, scope, mcpLimits{})
 	if rwSrv.GetTool("add_featured_repo") == nil {
 		t.Fatal("expected add_featured_repo in RW mode")
 	}
@@ -142,7 +142,7 @@ func TestMCPToolsRespectReportVisibility(t *testing.T) {
 		t.Fatalf("SetRepoReportPolicy: ok=%v err=%v", ok, err)
 	}
 
-	srv := newMCPServer(st, false, store.ReportVisibility{})
+	srv := newMCPServer(st, false, store.ReportVisibility{}, mcpLimits{})
 	payload, _ := json.Marshal(map[string]any{
 		"jsonrpc": "2.0",
 		"id":      1,
@@ -175,7 +175,7 @@ func TestMCPToolsEndToEndAndWrapHandler(t *testing.T) {
 		t.Fatalf("UpsertRepo: %v", err)
 	}
 
-	srv := newMCPServer(st, true, store.ReportVisibility{})
+	srv := newMCPServer(st, true, store.ReportVisibility{}, mcpLimits{})
 	ctx := context.Background()
 
 	callTool := func(name string, args map[string]any) {

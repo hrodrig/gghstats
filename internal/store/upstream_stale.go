@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"fmt"
 	"time"
 )
@@ -14,8 +15,6 @@ type FleetUpstreamStale struct {
 	StuckRepos    int    `json:"stuck_repos"`
 	EligibleRepos int    `json:"eligible_repos"`
 }
-
-const upstreamStaleEligibleWindowDays = 14
 
 // DetectFleetUpstreamStale classifies report-scoped repos and applies fleet
 // thresholds (K days, N>=3, stuck*2>=eligible). K=0 disables detection.
@@ -32,15 +31,13 @@ func DetectFleetUpstreamStale(db *Store, scope ReportVisibility, k int, now time
 	nowUTC := now.UTC()
 	completed := time.Date(nowUTC.Year(), nowUTC.Month(), nowUTC.Day(), 0, 0, 0, 0, time.UTC).AddDate(0, 0, -1)
 	staleCutoff := completed.AddDate(0, 0, -k).Format("2006-01-02")
-	windowEnd := completed.Format("2006-01-02")
-	windowStart := completed.AddDate(0, 0, -(upstreamStaleEligibleWindowDays - 1)).Format("2006-01-02")
 
 	repos, err := db.ListReportRepos(scope, "name", "asc")
 	if err != nil {
 		return out, err
 	}
 
-	stuckCount, eligibleCount, sinceMax, err := tallyFleetUpstreamStale(db, repos, windowStart, windowEnd, staleCutoff)
+	stuckCount, eligibleCount, sinceMax, err := tallyFleetUpstreamStale(db, repos, staleCutoff)
 	if err != nil {
 		return out, err
 	}
@@ -57,9 +54,9 @@ func DetectFleetUpstreamStale(db *Store, scope ReportVisibility, k int, now time
 	return out, nil
 }
 
-func tallyFleetUpstreamStale(db *Store, repos []RepoSummary, windowStart, windowEnd, staleCutoff string) (stuck, eligible int, sinceMax string, err error) {
+func tallyFleetUpstreamStale(db *Store, repos []RepoSummary, staleCutoff string) (stuck, eligible int, sinceMax string, err error) {
 	for _, repo := range repos {
-		ok, err := repoHasNonZeroTrafficInWindow(db, repo.Name, windowStart, windowEnd)
+		ok, err := repoEligibleForUpstreamStale(db, repo.Name)
 		if err != nil {
 			return 0, 0, "", err
 		}
@@ -133,24 +130,30 @@ func metricIsUpstreamStale(db *Store, repo, metric, staleCutoff string) (stale b
 	return false, st.LatestObservedDate, nil
 }
 
-func repoHasNonZeroTrafficInWindow(db *Store, repo, from, to string) (bool, error) {
-	var clones, views int
+// repoEligibleForUpstreamStale reports repos that ever recorded non-zero traffic.
+// Eligibility is not tied to a trailing calendar window so long upstream freezes
+// do not drop active repos from the fleet stuck signal.
+func repoEligibleForUpstreamStale(db *Store, repo string) (bool, error) {
+	var marker int
 	err := db.db.QueryRow(
-		`SELECT COALESCE(SUM(count), 0) FROM clones WHERE repo = ? AND date >= ? AND date <= ?`,
-		repo, from, to,
-	).Scan(&clones)
-	if err != nil {
-		return false, err
-	}
-	if clones > 0 {
+		`SELECT 1 FROM clones WHERE repo = ? AND count > 0 LIMIT 1`,
+		repo,
+	).Scan(&marker)
+	if err == nil {
 		return true, nil
 	}
-	err = db.db.QueryRow(
-		`SELECT COALESCE(SUM(count), 0) FROM views WHERE repo = ? AND date >= ? AND date <= ?`,
-		repo, from, to,
-	).Scan(&views)
-	if err != nil {
+	if err != sql.ErrNoRows {
 		return false, err
 	}
-	return views > 0, nil
+	err = db.db.QueryRow(
+		`SELECT 1 FROM views WHERE repo = ? AND count > 0 LIMIT 1`,
+		repo,
+	).Scan(&marker)
+	if err == nil {
+		return true, nil
+	}
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	return false, err
 }

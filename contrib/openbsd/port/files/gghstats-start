@@ -1,6 +1,6 @@
 #!/bin/ksh
 # Manual start without rcctl (runs gghstats-serve in background). Prefer rcctl start gghstats.
-: ${gghstats_logfile:="/var/lib/gghstats/gghstats.log"}
+: ${gghstats_logfile:="/var/log/gghstats.log"}
 : ${gghstats_pidfile:="/var/run/gghstats.pid"}
 
 [ -x /usr/local/bin/gghstats-serve ] || {
@@ -9,7 +9,7 @@
 }
 _logdir="${gghstats_logfile%/*}"
 case "$_logdir" in
-	"${gghstats_logfile}") _logdir="/var/lib/gghstats" ;;
+	"${gghstats_logfile}") _logdir="/var/log" ;;
 esac
 mkdir -p "$_logdir" || exit 1
 

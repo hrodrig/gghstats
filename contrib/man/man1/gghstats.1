@@ -16,6 +16,16 @@ gghstats \- self-hosted GitHub repository traffic dashboard and CLI
 .PP
 .B gghstats run
 .RI (alias for \fBserve\fR)
+.PP
+.B gghstats mcp
+.RB [ \-\-mode
+.IR ro|rw ]
+.RB [ \-\-transport
+.IR stdio|sse|http ]
+.RB [ \-\-max-days
+.IR N ]
+.RB [ \-\-max-rows
+.IR N ]
 .SH DESCRIPTION
 .B gghstats
 collects GitHub traffic metrics (views, clones, referrers, paths) into a local
@@ -89,6 +99,13 @@ Curate the Featured showcase: \fBfeatured add\fR / \fBfeatured rm\fR /
 appear in the traffic dashboard; metadata (description, stars) refreshes on
 sync without traffic calls. No GitHub token required.
 .TP
+.B mcp
+Run a Model Context Protocol server over the local SQLite database (stdio,
+SSE, or Streamable HTTP). Read-only by default; \fB\-\-mode rw\fR adds
+\fBadd_featured_repo\fR, \fBremove_featured_repo\fR, and \fBadd_tracked_repo\fR.
+Tools respect report visibility (\fBGGHSTATS_REPORT_PRIVATE\fR). See
+\fBMCP FLAGS\fR and SPEC §MCP.
+.TP
 .B version
 Print build version information.
 .SH CATALOG FLAGS
@@ -145,6 +162,48 @@ Open the default browser when the server is ready (or \fBGGHSTATS_OPEN_BROWSER=1
 .BR \-\-demo
 Serve the dashboard with sample SQLite data; no GitHub token and no sync
 (or \fBGGHSTATS_DEMO=true\fR).
+.TP
+.BR \-\-mcp
+Mount the Streamable HTTP MCP endpoint at \fB/mcp\fR (or \fBGGHSTATS_MCP=true\fR).
+.TP
+.BR \-\-mcp-mode ", " ro|rw
+MCP access mode for \fB/mcp\fR (overrides \fBGGHSTATS_MCP_MODE\fR; default \fBro\fR).
+.TP
+.BR \-\-mcp-token ", " TOKEN
+Bearer token for \fB/mcp\fR (overrides \fBGGHSTATS_MCP_TOKEN\fR). Required when
+the server binds to a non-loopback host.
+.SH MCP FLAGS
+(\fBgghstats mcp\fR)
+.TP
+.BR \-\-db ", " PATH
+SQLite database path (\fBGGHSTATS_DB\fR or platform default).
+.TP
+.BR \-\-mode ", " ro|rw
+Access mode (\fBGGHSTATS_MCP_MODE\fR; default \fBro\fR). \fBro\fR opens SQLite read-only.
+.TP
+.BR \-\-transport ", " stdio|sse|http
+Transport (\fBGGHSTATS_MCP_TRANSPORT\fR; default \fBstdio\fR). \fBhttp\fR serves
+Streamable HTTP at \fB/mcp\fR; \fBsse\fR serves \fB/mcp/sse\fR and
+\fB/mcp/message\fR (nothing is exposed at the root \fB/sse\fR or \fB/message\fR).
+.TP
+.BR \-\-addr ", " HOST:PORT
+Listen address for \fBsse\fR/\fBhttp\fR (\fBGGHSTATS_MCP_ADDR\fR; default \fB127.0.0.1:8080\fR).
+.TP
+.BR \-\-token ", " TOKEN
+Bearer token for \fBsse\fR/\fBhttp\fR (\fBGGHSTATS_MCP_TOKEN\fR). Required on a non-loopback address.
+.TP
+.BR \-\-report-private
+Include private repositories in MCP report scope (\fBGGHSTATS_REPORT_PRIVATE\fR).
+.TP
+.BR \-\-max-days ", " N
+Maximum inclusive date window in days for \fBget_traffic_timeseries\fR and
+\fBget_top_referrers\fR; larger windows are rejected
+(\fBGGHSTATS_MCP_MAX_DAYS\fR; default \fB366\fR).
+.TP
+.BR \-\-max-rows ", " N
+Maximum rows a tool may read or return; oversized results are rejected and
+repository lists are truncated (\fBGGHSTATS_MCP_MAX_ROWS\fR; default \fB5000\fR).
+\fBget_top_referrers\fR also accepts \fBlimit\fR (default 20, max 100).
 .SH ENVIRONMENT
 .TP
 .B GGHSTATS_GITHUB_TOKEN
@@ -330,6 +389,27 @@ Set to \fBfalse\fR to disable the startup release check against the
 GitHub API (warns when a newer gghstats version exists).
 Default: \fBtrue\fR (enabled). Can be enabled independently of
 \fBGGHSTATS_ENABLE_COLLECTOR\fR.
+.TP
+.B GGHSTATS_MCP
+Set to \fBtrue\fR to mount \fB/mcp\fR on \fBserve\fR. Default: \fBfalse\fR.
+.TP
+.B GGHSTATS_MCP_MODE
+MCP mode: \fBro\fR (default) or \fBrw\fR. Used by \fBserve\fR and \fBgghstats mcp\fR.
+.TP
+.B GGHSTATS_MCP_TOKEN
+Bearer token for HTTP/SSE MCP. Required off-loopback. Default: empty.
+.TP
+.B GGHSTATS_MCP_TRANSPORT
+\fBgghstats mcp\fR transport: \fBstdio\fR (default), \fBsse\fR, or \fBhttp\fR.
+.TP
+.B GGHSTATS_MCP_ADDR
+\fBgghstats mcp\fR listen address for \fBsse\fR/\fBhttp\fR (default \fB127.0.0.1:8080\fR).
+.TP
+.B GGHSTATS_MCP_MAX_DAYS
+Maximum MCP date window in days (default \fB366\fR). Used by \fBserve\fR and \fBgghstats mcp\fR.
+.TP
+.B GGHSTATS_MCP_MAX_ROWS
+Maximum rows per MCP tool call (default \fB5000\fR). Used by \fBserve\fR and \fBgghstats mcp\fR.
 .SH EXAMPLES
 .TP
 Run the dashboard locally:

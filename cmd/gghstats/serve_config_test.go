@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bytes"
+	"log/slog"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -95,7 +98,7 @@ func TestLoadServeConfigOverrides(t *testing.T) {
 }
 
 func TestLoadServeConfigInvalidSyncIntervalIgnored(t *testing.T) {
-	t.Setenv("GGHSTATS_SYNC_INTERVAL", "not-a-duration")
+	t.Setenv("GGHSTATS_SYNC_INTERVAL", "30minutes")
 	t.Setenv("GGHSTATS_GITHUB_TOKEN", "")
 	t.Setenv("GGHSTATS_DB", "")
 	t.Setenv("GGHSTATS_HOST", "")
@@ -104,9 +107,51 @@ func TestLoadServeConfigInvalidSyncIntervalIgnored(t *testing.T) {
 	t.Setenv("GGHSTATS_INCLUDE_PRIVATE", "")
 	t.Setenv("GGHSTATS_API_TOKEN", "")
 
+	var buf bytes.Buffer
+	old := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(old) })
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn})))
+
 	cfg := loadServeConfig()
 	if cfg.SyncInterval != time.Hour {
 		t.Errorf("want default 1h when interval invalid, got %v", cfg.SyncInterval)
+	}
+	out := buf.String()
+	if !strings.Contains(out, "GGHSTATS_SYNC_INTERVAL") || !strings.Contains(out, "30minutes") {
+		t.Fatalf("want sync interval warn, got %q", out)
+	}
+}
+
+func TestLoadServeConfigInvalidBadgeCacheAndSyncWorkersWarn(t *testing.T) {
+	clearServeConfigEnv(t)
+	t.Setenv("GGHSTATS_BADGE_CACHE_SECONDS", "nope")
+	t.Setenv("GGHSTATS_SYNC_WORKERS", "0")
+
+	var buf bytes.Buffer
+	old := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(old) })
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn})))
+
+	cfg := loadServeConfig()
+	if cfg.BadgeCacheMaxAge != 300 || cfg.SyncWorkers != 4 {
+		t.Fatalf("defaults: badge=%d workers=%d", cfg.BadgeCacheMaxAge, cfg.SyncWorkers)
+	}
+	out := buf.String()
+	for _, want := range []string{"GGHSTATS_BADGE_CACHE_SECONDS", "GGHSTATS_SYNC_WORKERS", "nope", "0"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q in log:\n%s", want, out)
+		}
+	}
+}
+
+func clearServeConfigEnv(t *testing.T) {
+	t.Helper()
+	for _, k := range []string{
+		"GGHSTATS_GITHUB_TOKEN", "GGHSTATS_DB", "GGHSTATS_HOST", "GGHSTATS_PORT",
+		"GGHSTATS_FILTER", "GGHSTATS_INCLUDE_PRIVATE", "GGHSTATS_API_TOKEN",
+		"GGHSTATS_SYNC_INTERVAL", "GGHSTATS_BADGE_CACHE_SECONDS", "GGHSTATS_SYNC_WORKERS",
+	} {
+		t.Setenv(k, "")
 	}
 }
 

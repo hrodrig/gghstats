@@ -54,7 +54,7 @@ echo "  $PREFIX/bin/gghstats $PREFIX/bin/gghstats-serve $PREFIX/bin/gghstats-sta
 echo "  $PREFIX/etc/rc.d/gghstats"
 echo ""
 echo "Next:"
-echo "  mkdir -p /etc/gghstats /var/lib/gghstats"
+echo "  mkdir -p /etc/gghstats /var/db/gghstats"
 echo "  cp $PREFIX/share/examples/gghstats/gghstats.env.example /etc/gghstats/gghstats.env"
 echo "  vi /etc/gghstats/gghstats.env"
 echo "  rcctl enable gghstats && rcctl start gghstats"

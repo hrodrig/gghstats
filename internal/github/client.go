@@ -11,7 +11,22 @@ import (
 	"time"
 )
 
-const defaultBaseURL = "https://api.github.com"
+const (
+	defaultBaseURL    = "https://api.github.com"
+	maxErrorBodyBytes = 4 << 10
+)
+
+var githubSecretInErrRe = regexp.MustCompile(`gh[pousr]_[A-Za-z0-9]{20,}`)
+
+// redactGitHubSecrets masks GitHub token shapes in error text.
+func redactGitHubSecrets(s string) string {
+	return githubSecretInErrRe.ReplaceAllString(s, "gh***_REDACTED")
+}
+
+func readHTTPErrBody(r io.Reader) string {
+	b, _ := io.ReadAll(io.LimitReader(r, maxErrorBodyBytes))
+	return redactGitHubSecrets(string(b))
+}
 
 // Client talks to the GitHub REST API for traffic endpoints.
 type Client struct {
@@ -52,12 +67,17 @@ func (c *Client) SetRetry(cfg RetryConfig) {
 // ListRepos returns all repositories accessible to the authenticated user.
 // If includePrivate is true, private repos are included.
 func (c *Client) ListRepos(includePrivate bool) ([]Repo, error) {
+	return c.ListReposCtx(context.Background(), includePrivate)
+}
+
+// ListReposCtx is ListRepos with cancellation.
+func (c *Client) ListReposCtx(ctx context.Context, includePrivate bool) ([]Repo, error) {
 	visibility := "public"
 	if includePrivate {
 		visibility = "all"
 	}
 	var all []Repo
-	if err := c.getPaginated(fmt.Sprintf("/user/repos?visibility=%s&per_page=100", visibility), &all); err != nil {
+	if err := c.getPaginatedCtx(ctx, fmt.Sprintf("/user/repos?visibility=%s&per_page=100", visibility), "application/vnd.github+json", &all); err != nil {
 		return nil, fmt.Errorf("list repos: %w", err)
 	}
 	return all, nil
@@ -65,8 +85,13 @@ func (c *Client) ListRepos(includePrivate bool) ([]Repo, error) {
 
 // Repo returns repository metadata from GET /repos/{owner}/{repo}, including parent for forks.
 func (c *Client) Repo(fullName string) (*Repo, error) {
+	return c.RepoCtx(context.Background(), fullName)
+}
+
+// RepoCtx is Repo with cancellation.
+func (c *Client) RepoCtx(ctx context.Context, fullName string) (*Repo, error) {
 	var out Repo
-	if err := c.get(fmt.Sprintf("/repos/%s", fullName), &out); err != nil {
+	if err := c.getCtx(ctx, fmt.Sprintf("/repos/%s", fullName), "application/vnd.github+json", &out); err != nil {
 		return nil, fmt.Errorf("repo: %w", err)
 	}
 	return &out, nil
@@ -74,8 +99,13 @@ func (c *Client) Repo(fullName string) (*Repo, error) {
 
 // OpenPullRequests returns open PRs for a repo (used to separate issues from PRs).
 func (c *Client) OpenPullRequests(repo string) ([]PullRequest, error) {
+	return c.OpenPullRequestsCtx(context.Background(), repo)
+}
+
+// OpenPullRequestsCtx is OpenPullRequests with cancellation.
+func (c *Client) OpenPullRequestsCtx(ctx context.Context, repo string) ([]PullRequest, error) {
 	var all []PullRequest
-	if err := c.getPaginated(fmt.Sprintf("/repos/%s/pulls?state=open&per_page=100", repo), &all); err != nil {
+	if err := c.getPaginatedCtx(ctx, fmt.Sprintf("/repos/%s/pulls?state=open&per_page=100", repo), "application/vnd.github+json", &all); err != nil {
 		return nil, fmt.Errorf("pull requests: %w", err)
 	}
 	return all, nil
@@ -83,8 +113,13 @@ func (c *Client) OpenPullRequests(repo string) ([]PullRequest, error) {
 
 // Views fetches /repos/{owner}/{repo}/traffic/views (last 14 days).
 func (c *Client) Views(repo string) (*TrafficViews, error) {
+	return c.ViewsCtx(context.Background(), repo)
+}
+
+// ViewsCtx is Views with cancellation.
+func (c *Client) ViewsCtx(ctx context.Context, repo string) (*TrafficViews, error) {
 	var out TrafficViews
-	if err := c.get(fmt.Sprintf("/repos/%s/traffic/views", repo), &out); err != nil {
+	if err := c.getCtx(ctx, fmt.Sprintf("/repos/%s/traffic/views", repo), "application/vnd.github+json", &out); err != nil {
 		return nil, fmt.Errorf("views: %w", err)
 	}
 	return &out, nil
@@ -92,8 +127,13 @@ func (c *Client) Views(repo string) (*TrafficViews, error) {
 
 // Clones fetches /repos/{owner}/{repo}/traffic/clones (last 14 days).
 func (c *Client) Clones(repo string) (*TrafficClones, error) {
+	return c.ClonesCtx(context.Background(), repo)
+}
+
+// ClonesCtx is Clones with cancellation.
+func (c *Client) ClonesCtx(ctx context.Context, repo string) (*TrafficClones, error) {
 	var out TrafficClones
-	if err := c.get(fmt.Sprintf("/repos/%s/traffic/clones", repo), &out); err != nil {
+	if err := c.getCtx(ctx, fmt.Sprintf("/repos/%s/traffic/clones", repo), "application/vnd.github+json", &out); err != nil {
 		return nil, fmt.Errorf("clones: %w", err)
 	}
 	return &out, nil
@@ -101,8 +141,13 @@ func (c *Client) Clones(repo string) (*TrafficClones, error) {
 
 // Referrers fetches /repos/{owner}/{repo}/traffic/popular/referrers.
 func (c *Client) Referrers(repo string) ([]Referrer, error) {
+	return c.ReferrersCtx(context.Background(), repo)
+}
+
+// ReferrersCtx is Referrers with cancellation.
+func (c *Client) ReferrersCtx(ctx context.Context, repo string) ([]Referrer, error) {
 	var out []Referrer
-	if err := c.get(fmt.Sprintf("/repos/%s/traffic/popular/referrers", repo), &out); err != nil {
+	if err := c.getCtx(ctx, fmt.Sprintf("/repos/%s/traffic/popular/referrers", repo), "application/vnd.github+json", &out); err != nil {
 		return nil, fmt.Errorf("referrers: %w", err)
 	}
 	return out, nil
@@ -110,8 +155,13 @@ func (c *Client) Referrers(repo string) ([]Referrer, error) {
 
 // PopularPaths fetches /repos/{owner}/{repo}/traffic/popular/paths.
 func (c *Client) PopularPaths(repo string) ([]PopularPath, error) {
+	return c.PopularPathsCtx(context.Background(), repo)
+}
+
+// PopularPathsCtx is PopularPaths with cancellation.
+func (c *Client) PopularPathsCtx(ctx context.Context, repo string) ([]PopularPath, error) {
 	var out []PopularPath
-	if err := c.get(fmt.Sprintf("/repos/%s/traffic/popular/paths", repo), &out); err != nil {
+	if err := c.getCtx(ctx, fmt.Sprintf("/repos/%s/traffic/popular/paths", repo), "application/vnd.github+json", &out); err != nil {
 		return nil, fmt.Errorf("paths: %w", err)
 	}
 	return out, nil
@@ -121,9 +171,14 @@ func (c *Client) PopularPaths(repo string) ([]PopularPath, error) {
 // Requires the special Accept header for starred_at field.
 // GitHub returns pages newest-first; callers that build cumulative totals should sort by StarredAt ascending.
 func (c *Client) Stargazers(repo string) ([]Star, error) {
+	return c.StargazersCtx(context.Background(), repo)
+}
+
+// StargazersCtx is Stargazers with cancellation.
+func (c *Client) StargazersCtx(ctx context.Context, repo string) ([]Star, error) {
 	var all []Star
 	path := fmt.Sprintf("/repos/%s/stargazers?per_page=100", repo)
-	if err := c.getPaginatedWithAccept(path, "application/vnd.github.v3.star+json", &all); err != nil {
+	if err := c.getPaginatedCtx(ctx, path, "application/vnd.github.v3.star+json", &all); err != nil {
 		return nil, fmt.Errorf("stargazers: %w", err)
 	}
 	return all, nil
@@ -134,9 +189,13 @@ func (c *Client) Stargazers(repo string) ([]Star, error) {
 // maxNew <= 0 means "no limit by count" (still may stop on stopAt).
 // Result order matches GitHub: newest first.
 func (c *Client) StargazersRecent(repo string, maxNew int, stopAt time.Time) ([]Star, error) {
+	return c.StargazersRecentCtx(context.Background(), repo, maxNew, stopAt)
+}
+
+// StargazersRecentCtx is StargazersRecent with cancellation.
+func (c *Client) StargazersRecentCtx(ctx context.Context, repo string, maxNew int, stopAt time.Time) ([]Star, error) {
 	path := fmt.Sprintf("/repos/%s/stargazers?per_page=100", repo)
 	accept := "application/vnd.github.v3.star+json"
-	ctx := context.Background()
 
 	var out []Star
 	currentPath := path
@@ -149,9 +208,9 @@ func (c *Client) StargazersRecent(repo string, maxNew int, stopAt time.Time) ([]
 			return nil, fmt.Errorf("stargazers: %w", err)
 		}
 		if resp.StatusCode != http.StatusOK {
-			body, _ := io.ReadAll(resp.Body)
+			msg := readHTTPErrBody(resp.Body)
 			resp.Body.Close()
-			return nil, fmt.Errorf("stargazers: HTTP %d: %s", resp.StatusCode, string(body))
+			return nil, fmt.Errorf("stargazers: HTTP %d: %s", resp.StatusCode, msg)
 		}
 		var page []Star
 		if err := json.NewDecoder(resp.Body).Decode(&page); err != nil {
@@ -201,8 +260,7 @@ func (c *Client) getCtx(ctx context.Context, path, accept string, dest interface
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(body))
+		return fmt.Errorf("HTTP %d: %s", resp.StatusCode, readHTTPErrBody(resp.Body))
 	}
 
 	return json.NewDecoder(resp.Body).Decode(dest)
@@ -253,9 +311,9 @@ func (c *Client) getPaginatedCtx(ctx context.Context, path, accept string, dest 
 		}
 
 		if resp.StatusCode != http.StatusOK {
-			body, _ := io.ReadAll(resp.Body)
+			msg := readHTTPErrBody(resp.Body)
 			resp.Body.Close()
-			return fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(body))
+			return fmt.Errorf("HTTP %d: %s", resp.StatusCode, msg)
 		}
 
 		var page []json.RawMessage

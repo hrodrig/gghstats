@@ -2,7 +2,9 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,11 +22,11 @@ type Store struct {
 // if needed, and runs schema migrations.
 func Open(path string) (*Store, error) {
 	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("create db directory: %w", err)
 	}
 
-	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)")
+	db, err := sql.Open("sqlite", sqliteFileURI(path)+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)")
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
 	}
@@ -40,7 +42,31 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
+	if err := chmodDBFiles(path); err != nil {
+		db.Close()
+		return nil, err
+	}
 	return s, nil
+}
+
+// sqliteFileURI returns a file: URI for path with reserved characters (such as
+// '?' and '#') percent-escaped so they are not parsed as query/fragment.
+func sqliteFileURI(path string) string {
+	return "file:" + (&url.URL{Path: path}).EscapedPath()
+}
+
+// chmodDBFiles restricts the database and its WAL/SHM sidecars to the owner.
+// Sidecars that do not exist yet are skipped.
+func chmodDBFiles(path string) error {
+	if err := os.Chmod(path, 0o600); err != nil {
+		return fmt.Errorf("chmod database: %w", err)
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if err := os.Chmod(path+suffix, 0o600); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("chmod database %s: %w", suffix, err)
+		}
+	}
+	return nil
 }
 
 // OpenReadOnly opens an existing SQLite database in read-only mode without
@@ -49,7 +75,7 @@ func OpenReadOnly(path string) (*Store, error) {
 	if _, err := os.Stat(path); err != nil {
 		return nil, fmt.Errorf("stat database: %w", err)
 	}
-	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro&_pragma=busy_timeout(5000)&_pragma=query_only(ON)")
+	db, err := sql.Open("sqlite", sqliteFileURI(path)+"?mode=ro&_pragma=busy_timeout(5000)&_pragma=query_only(ON)")
 	if err != nil {
 		return nil, fmt.Errorf("open read-only database: %w", err)
 	}
@@ -148,6 +174,19 @@ func migrateV1(db *sql.DB) error {
 	return nil
 }
 
+// addColumnIfMissing adds a column only when absent (restart-safe migrations).
+func addColumnIfMissing(db *sql.DB, table, column, definition string) error {
+	var exists int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('`+table+`') WHERE name=?`, column).Scan(&exists); err != nil {
+		return err
+	}
+	if exists > 0 {
+		return nil
+	}
+	_, err := db.Exec(`ALTER TABLE ` + table + ` ADD COLUMN ` + column + ` ` + definition)
+	return err
+}
+
 func migrateV2(db *sql.DB) error {
 	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS repos (
@@ -169,13 +208,19 @@ func migrateV2(db *sql.DB) error {
 			total INTEGER NOT NULL,
 			PRIMARY KEY (repo, date)
 		)`,
-		`ALTER TABLE referrers ADD COLUMN count_delta INTEGER NOT NULL DEFAULT 0`,
-		`ALTER TABLE referrers ADD COLUMN uniques_delta INTEGER NOT NULL DEFAULT 0`,
-		`ALTER TABLE paths ADD COLUMN count_delta INTEGER NOT NULL DEFAULT 0`,
-		`ALTER TABLE paths ADD COLUMN uniques_delta INTEGER NOT NULL DEFAULT 0`,
 	}
 	for _, stmt := range stmts {
 		if _, err := db.Exec(stmt); err != nil {
+			return err
+		}
+	}
+	for _, c := range []struct{ table, name string }{
+		{"referrers", "count_delta"},
+		{"referrers", "uniques_delta"},
+		{"paths", "count_delta"},
+		{"paths", "uniques_delta"},
+	} {
+		if err := addColumnIfMissing(db, c.table, c.name, "INTEGER NOT NULL DEFAULT 0"); err != nil {
 			return err
 		}
 	}
@@ -183,23 +228,16 @@ func migrateV2(db *sql.DB) error {
 }
 
 func migrateV3(db *sql.DB) error {
-	_, err := db.Exec(`ALTER TABLE repos ADD COLUMN parent_full_name TEXT NOT NULL DEFAULT ''`)
-	return err
+	return addColumnIfMissing(db, "repos", "parent_full_name", "TEXT NOT NULL DEFAULT ''")
 }
 
 // migrateV4 adds star-history sync cursor columns for incremental stargazer fetches.
 // last_seen_star_count = -1 means star history has never been fully synced for this repo.
 func migrateV4(db *sql.DB) error {
-	stmts := []string{
-		`ALTER TABLE repos ADD COLUMN last_seen_star_count INTEGER NOT NULL DEFAULT -1`,
-		`ALTER TABLE repos ADD COLUMN last_starred_at TEXT NOT NULL DEFAULT ''`,
+	if err := addColumnIfMissing(db, "repos", "last_seen_star_count", "INTEGER NOT NULL DEFAULT -1"); err != nil {
+		return err
 	}
-	for _, stmt := range stmts {
-		if _, err := db.Exec(stmt); err != nil {
-			return err
-		}
-	}
-	return nil
+	return addColumnIfMissing(db, "repos", "last_starred_at", "TEXT NOT NULL DEFAULT ''")
 }
 
 // migrateV5 adds alert debounce state for once / once_per_utc_day (SPEC §8).
@@ -342,31 +380,71 @@ func (s *Store) SetRepoGitHubID(repo string, githubID int64) error {
 	return err
 }
 
+// ErrAliasTargetMissing is returned by RecordRepoAlias when the target repo is
+// not present in the repos table.
+var ErrAliasTargetMissing = errors.New("alias target repo not found")
+
 // RecordRepoAlias records an old owner/name -> current owner/name mapping.
+// The target must already exist in repos; otherwise ErrAliasTargetMissing is
+// returned and no alias is written. Empty or self aliases are a no-op.
 func (s *Store) RecordRepoAlias(oldName, newName string, githubID int64) error {
 	if oldName == "" || newName == "" || oldName == newName {
 		return nil
 	}
-	_, err := s.db.Exec(
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var exists int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM repos WHERE name = ?`, newName).Scan(&exists); err != nil {
+		return err
+	}
+	if exists == 0 {
+		return fmt.Errorf("%w: %s", ErrAliasTargetMissing, newName)
+	}
+	if _, err := tx.Exec(
 		`INSERT INTO repo_aliases (alias, repo, github_id, created_at)
 		 VALUES (?, ?, ?, ?)
 		 ON CONFLICT(alias) DO UPDATE SET repo = excluded.repo, github_id = excluded.github_id`,
 		oldName, newName, githubID, time.Now().UTC().Format(time.RFC3339),
-	)
-	return err
+	); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
+// maxAliasChain bounds alias traversal so a corrupted cycle cannot loop forever.
+const maxAliasChain = 32
+
 // ResolveRepoAlias returns the current canonical repo name for a known alias.
+// Alias chains (a -> b -> c) are followed iteratively with a visited set so
+// cycles terminate; lookup is case-insensitive (GitHub names are).
 func (s *Store) ResolveRepoAlias(name string) (string, bool, error) {
-	var canonical string
-	err := s.db.QueryRow(`SELECT repo FROM repo_aliases WHERE alias = ?`, name).Scan(&canonical)
-	if err == sql.ErrNoRows {
+	current := name
+	visited := map[string]bool{strings.ToLower(name): true}
+	resolved := false
+	for i := 0; i < maxAliasChain; i++ {
+		var next string
+		err := s.db.QueryRow(`SELECT repo FROM repo_aliases WHERE alias = ? COLLATE NOCASE`, current).Scan(&next)
+		if err == sql.ErrNoRows {
+			break
+		}
+		if err != nil {
+			return "", false, err
+		}
+		resolved = true
+		current = next
+		key := strings.ToLower(next)
+		if visited[key] {
+			break
+		}
+		visited[key] = true
+	}
+	if !resolved {
 		return "", false, nil
 	}
-	if err != nil {
-		return "", false, err
-	}
-	return canonical, true, nil
+	return current, true, nil
 }
 
 // RepoNameByGitHubID returns the stored repo name for a numeric GitHub ID.
@@ -526,14 +604,15 @@ func renameRepoRow(tx *sql.Tx, oldName, newName string, destExists bool) error {
 
 // --- Upsert methods ---
 
-// UpsertView inserts or replaces a single day of view data.
+// UpsertView inserts or overwrites a single day of view data (replace
+// semantics, same as RecordTrafficMetricSuccess; GitHub revisions are authoritative).
 func (s *Store) UpsertView(repo, date string, count, uniques int) error {
 	_, err := s.db.Exec(
 		`INSERT INTO views (repo, date, count, uniques)
 		 VALUES (?, ?, ?, ?)
 		 ON CONFLICT (repo, date) DO UPDATE SET
-		   count=MAX(views.count, excluded.count),
-		   uniques=MAX(views.uniques, excluded.uniques)`,
+		   count=excluded.count,
+		   uniques=excluded.uniques`,
 		repo, date, count, uniques,
 	)
 	return err
@@ -545,8 +624,8 @@ func (s *Store) UpsertClone(repo, date string, count, uniques int) error {
 		`INSERT INTO clones (repo, date, count, uniques)
 		 VALUES (?, ?, ?, ?)
 		 ON CONFLICT (repo, date) DO UPDATE SET
-		   count=MAX(clones.count, excluded.count),
-		   uniques=MAX(clones.uniques, excluded.uniques)`,
+		   count=excluded.count,
+		   uniques=excluded.uniques`,
 		repo, date, count, uniques,
 	)
 	return err
@@ -602,9 +681,19 @@ func (s *Store) RecordTrafficMetricSuccess(repo, metric string, rows []DayRow, f
 			return err
 		}
 	}
+	// Empty GitHub windows must not wipe LatestObservedDate (freeze watermark).
 	_, err = tx.Exec(`INSERT INTO traffic_metric_state (repo, metric, last_success_at, latest_observed_date, coverage_from, coverage_to, last_status, last_error)
 		VALUES (?, ?, ?, ?, ?, ?, 'success', '')
-		ON CONFLICT (repo, metric) DO UPDATE SET last_success_at=excluded.last_success_at, latest_observed_date=excluded.latest_observed_date, coverage_from=excluded.coverage_from, coverage_to=excluded.coverage_to, last_status='success', last_error=''`,
+		ON CONFLICT (repo, metric) DO UPDATE SET
+			last_success_at=excluded.last_success_at,
+			latest_observed_date=CASE
+				WHEN excluded.latest_observed_date = '' THEN traffic_metric_state.latest_observed_date
+				ELSE excluded.latest_observed_date
+			END,
+			coverage_from=excluded.coverage_from,
+			coverage_to=excluded.coverage_to,
+			last_status='success',
+			last_error=''`,
 		repo, metric, fetched, latest, coverageFrom, coverageTo)
 	if err != nil {
 		return err
@@ -695,8 +784,8 @@ func (s *Store) UpsertReferrer(repo, date, referrer string, count, uniques int) 
 		`INSERT INTO referrers (repo, date, referrer, count, uniques)
 		 VALUES (?, ?, ?, ?, ?)
 		 ON CONFLICT (repo, date, referrer) DO UPDATE SET
-		   count=MAX(referrers.count, excluded.count),
-		   uniques=MAX(referrers.uniques, excluded.uniques)`,
+		   count=excluded.count,
+		   uniques=excluded.uniques`,
 		repo, date, referrer, count, uniques,
 	)
 	return err
@@ -709,8 +798,8 @@ func (s *Store) UpsertPath(repo, date, path, title string, count, uniques int) e
 		 VALUES (?, ?, ?, ?, ?, ?)
 		 ON CONFLICT (repo, date, path) DO UPDATE SET
 		   title=excluded.title,
-		   count=MAX(paths.count, excluded.count),
-		   uniques=MAX(paths.uniques, excluded.uniques)`,
+		   count=excluded.count,
+		   uniques=excluded.uniques`,
 		repo, date, path, title, count, uniques,
 	)
 	return err
@@ -725,7 +814,34 @@ func (s *Store) UpsertRepo(name, description string, stars, forks, watchers, iss
 	return s.UpsertRepoWithVisibility(name, description, stars, forks, watchers, issues, prs, fork, archived, parentFullName, VisibilityPublic)
 }
 
-// UpsertStar inserts or updates the cumulative star count for a repo on a date.
+// RepoIssuePRCounts returns the stored open issues and PR counts for a repo.
+// found is false when the repo has no row.
+func (s *Store) RepoIssuePRCounts(name string) (issues, prs int, found bool, err error) {
+	err = s.db.QueryRow(`SELECT issues, prs FROM repos WHERE name = ?`, name).Scan(&issues, &prs)
+	if err == sql.ErrNoRows {
+		return 0, 0, false, nil
+	}
+	if err != nil {
+		return 0, 0, false, err
+	}
+	return issues, prs, true, nil
+}
+
+// SetStar inserts or overwrites the cumulative star count for a repo on a date.
+// Used when rebuilding history or snapshotting live metadata, where a lower
+// value (unstar) is authoritative.
+func (s *Store) SetStar(repo, date string, total int) error {
+	_, err := s.db.Exec(
+		`INSERT INTO stars (repo, date, total)
+		 VALUES (?, ?, ?)
+		 ON CONFLICT (repo, date) DO UPDATE SET total=excluded.total`,
+		repo, date, total,
+	)
+	return err
+}
+
+// UpsertStar inserts or updates the cumulative star count for a repo on a date,
+// keeping the higher value (monotone series). Prefer SetStar when rebuilding.
 func (s *Store) UpsertStar(repo, date string, total int) error {
 	_, err := s.db.Exec(
 		`INSERT INTO stars (repo, date, total)
@@ -1428,23 +1544,20 @@ func (s *Store) AlertDebounceDelete(ruleKey string) error {
 }
 
 // SumClonesAll returns SUM(count) across all clones rows (fleet lifetime).
+// It is unscoped; reporting surfaces must use SumReportClonesAll.
 func (s *Store) SumClonesAll() (int, error) {
-	var n sql.NullInt64
-	err := s.db.QueryRow(`SELECT SUM(count) FROM clones`).Scan(&n)
-	if err != nil {
-		return 0, err
-	}
-	if !n.Valid {
-		return 0, nil
-	}
-	return int(n.Int64), nil
+	return s.sumInt(`SELECT SUM(count) FROM clones`)
 }
 
 // SumViewsAll returns SUM(count) across all views rows (fleet lifetime).
+// It is unscoped; reporting surfaces must use SumReportViewsAll.
 func (s *Store) SumViewsAll() (int, error) {
+	return s.sumInt(`SELECT SUM(count) FROM views`)
+}
+
+func (s *Store) sumInt(query string, args ...any) (int, error) {
 	var n sql.NullInt64
-	err := s.db.QueryRow(`SELECT SUM(count) FROM views`).Scan(&n)
-	if err != nil {
+	if err := s.db.QueryRow(query, args...).Scan(&n); err != nil {
 		return 0, err
 	}
 	if !n.Valid {

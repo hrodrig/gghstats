@@ -109,6 +109,16 @@ func TestHashConfigDifferent(t *testing.T) {
 	}
 }
 
+func TestHashConfigIgnoresHostAndPort(t *testing.T) {
+	t.Parallel()
+
+	a := ServeFeatures{BadgePublic: true, HasAPIToken: true, Port: "8080", Host: "127.0.0.1"}
+	b := ServeFeatures{BadgePublic: true, HasAPIToken: true, Port: "3000", Host: "my-host.internal"}
+	if hashConfig(a) != hashConfig(b) {
+		t.Error("same feature flags with different host/port must hash equally")
+	}
+}
+
 func TestCollectSendsPayload(t *testing.T) {
 	t.Parallel()
 

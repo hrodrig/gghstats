@@ -57,6 +57,76 @@ func TestBuildSMTPMessage(t *testing.T) {
 	}
 }
 
+func TestBuildSMTPMessage_sanitizesCRLF(t *testing.T) {
+	msg := string(buildSMTPMessage("from\r@ex.com", []string{"a@\r\nx.com", "b@y.com"}, "subj", "body"))
+	if strings.Contains(msg, "\r\nFrom: from\r") || strings.Contains(msg, "a@\r") {
+		t.Fatalf("CRLF not stripped from headers:\n%s", msg)
+	}
+	if !strings.Contains(msg, "From: from@ex.com") || !strings.Contains(msg, "To: a@ x.com, b@y.com") {
+		t.Fatalf("sanitized headers unexpected:\n%s", msg)
+	}
+}
+
+func TestSMTP_Send_port587_noSTARTTLS_refused(t *testing.T) {
+	srv := startFakeSMTPOnPort(t, 587, fakeSMTPOptions{})
+	defer srv.Close()
+
+	s := &SMTP{
+		Host: "127.0.0.1",
+		Port: 587,
+		From: "gghstats@example.com",
+		To:   []string{"ops@example.com"},
+	}
+	err := s.Send(context.Background(), Payload{Kind: KindTraffic, Metric: "stars", Value: "SECRET-BODY-CANARY"})
+	if err == nil || !strings.Contains(err.Error(), "STARTTLS") {
+		t.Fatalf("want STARTTLS refusal, got err=%v", err)
+	}
+	if len(srv.messages()) != 0 {
+		t.Fatalf("want no message delivered, got %d", len(srv.messages()))
+	}
+}
+
+func TestSMTP_Send_port587_allowPlaintext(t *testing.T) {
+	srv := startFakeSMTPOnPort(t, 587, fakeSMTPOptions{})
+	defer srv.Close()
+
+	s := &SMTP{
+		Host:           "127.0.0.1",
+		Port:           587,
+		From:           "gghstats@example.com",
+		To:             []string{"ops@example.com"},
+		AllowPlaintext: true,
+	}
+	if err := s.Send(context.Background(), Payload{Kind: KindTraffic, Metric: "stars", Value: "ok"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(srv.messages()) != 1 {
+		t.Fatalf("messages=%v", srv.messages())
+	}
+}
+
+func TestSMTP_Send_contextCanceled(t *testing.T) {
+	srv := startFakeSMTP(t, fakeSMTPOptions{delayBeforeGreeting: 300 * time.Millisecond})
+	defer srv.Close()
+
+	s := &SMTP{
+		Host: "127.0.0.1",
+		Port: srv.port,
+		From: "gghstats@example.com",
+		To:   []string{"ops@example.com"},
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	err := s.Send(ctx, Payload{Kind: KindTraffic, Metric: "stars"})
+	if err == nil {
+		t.Fatal("want error")
+	}
+	if time.Since(start) > time.Second {
+		t.Fatalf("Send blocked too long: %v", time.Since(start))
+	}
+}
+
 func TestSMTP_Send_plain(t *testing.T) {
 	srv := startFakeSMTP(t)
 	defer srv.Close()
@@ -103,33 +173,58 @@ func TestFilterSinks_SMTP(t *testing.T) {
 	}
 }
 
+type fakeSMTPOptions struct {
+	advertiseSTARTTLS   bool
+	delayBeforeGreeting time.Duration
+}
+
 type fakeSMTPServer struct {
 	t      *testing.T
 	ln     net.Listener
 	port   int
+	opts   fakeSMTPOptions
 	mu     sync.Mutex
 	msgs   [][]byte
 	closed bool
 }
 
-func startFakeSMTP(t *testing.T) *fakeSMTPServer {
+func startFakeSMTP(t *testing.T, opt ...fakeSMTPOptions) *fakeSMTPServer {
 	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	return startFakeSMTPOnPort(t, 0, firstFakeSMTPOptions(opt))
+}
+
+func startFakeSMTPOnPort(t *testing.T, port int, opts fakeSMTPOptions) *fakeSMTPServer {
+	t.Helper()
+	addr := "127.0.0.1:0"
+	if port != 0 {
+		addr = net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	}
+	ln, err := net.Listen("tcp", addr)
 	if err != nil {
+		if port == 587 {
+			t.Skipf("bind %s: %v", addr, err)
+		}
 		t.Fatal(err)
 	}
 	_, portStr, err := net.SplitHostPort(ln.Addr().String())
 	if err != nil {
 		t.Fatal(err)
 	}
-	port, err := strconv.Atoi(portStr)
+	p, err := strconv.Atoi(portStr)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &fakeSMTPServer{t: t, ln: ln, port: port}
+	s := &fakeSMTPServer{t: t, ln: ln, port: p, opts: opts}
 	go s.acceptLoop()
 	t.Cleanup(func() { s.Close() })
 	return s
+}
+
+func firstFakeSMTPOptions(opt []fakeSMTPOptions) fakeSMTPOptions {
+	if len(opt) == 0 {
+		return fakeSMTPOptions{}
+	}
+	return opt[0]
 }
 
 func (s *fakeSMTPServer) Close() {
@@ -173,6 +268,9 @@ func (s *fakeSMTPServer) handleConn(conn net.Conn) {
 		_, err := conn.Write([]byte(line + "\r\n"))
 		return err
 	}
+	if s.opts.delayBeforeGreeting > 0 {
+		time.Sleep(s.opts.delayBeforeGreeting)
+	}
 	_ = write("220 fake.local ESMTP")
 	var inData bool
 	var dataBuf strings.Builder
@@ -200,6 +298,9 @@ func (s *fakeSMTPServer) handleConn(conn net.Conn) {
 		switch {
 		case strings.HasPrefix(upper, "EHLO"), strings.HasPrefix(upper, "HELO"):
 			_ = write("250-fake.local")
+			if s.opts.advertiseSTARTTLS {
+				_ = write("250-STARTTLS")
+			}
 			_ = write("250 OK")
 		case strings.HasPrefix(upper, "MAIL FROM"), strings.HasPrefix(upper, "RCPT TO"):
 			_ = write("250 OK")

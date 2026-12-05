@@ -63,6 +63,32 @@ type serveConfig struct {
 	UpstreamStaleForce  bool
 }
 
+func applyServeEnvInt(varName, raw string, defaultVal int, valid func(int) bool, apply func(int)) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || !valid(n) {
+		slog.Warn("invalid env value, using default", "var", varName, "value", raw, "default", defaultVal)
+		return
+	}
+	apply(n)
+}
+
+func applyServeEnvDuration(varName, raw string, defaultVal time.Duration, valid func(time.Duration) bool, apply func(time.Duration)) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || !valid(d) {
+		slog.Warn("invalid env value, using default", "var", varName, "value", raw, "default", defaultVal)
+		return
+	}
+	apply(d)
+}
+
 func loadServeConfig() serveConfig {
 	cfg := serveConfig{
 		GithubToken:      os.Getenv("GGHSTATS_GITHUB_TOKEN"),
@@ -83,23 +109,15 @@ func loadServeConfig() serveConfig {
 		Demo:             envBool("GGHSTATS_DEMO", false),
 	}
 
-	if v := os.Getenv("GGHSTATS_BADGE_CACHE_SECONDS"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
-			cfg.BadgeCacheMaxAge = n
-		}
-	}
-
-	if v := os.Getenv("GGHSTATS_SYNC_INTERVAL"); v != "" {
-		if d, err := time.ParseDuration(v); err == nil && d > 0 {
-			cfg.SyncInterval = d
-		}
-	}
-
-	if v := os.Getenv("GGHSTATS_SYNC_WORKERS"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n > 0 {
-			cfg.SyncWorkers = n
-		}
-	}
+	applyServeEnvInt("GGHSTATS_BADGE_CACHE_SECONDS", os.Getenv("GGHSTATS_BADGE_CACHE_SECONDS"), cfg.BadgeCacheMaxAge, func(n int) bool { return n >= 0 }, func(n int) {
+		cfg.BadgeCacheMaxAge = n
+	})
+	applyServeEnvDuration("GGHSTATS_SYNC_INTERVAL", os.Getenv("GGHSTATS_SYNC_INTERVAL"), cfg.SyncInterval, func(d time.Duration) bool { return d > 0 }, func(d time.Duration) {
+		cfg.SyncInterval = d
+	})
+	applyServeEnvInt("GGHSTATS_SYNC_WORKERS", os.Getenv("GGHSTATS_SYNC_WORKERS"), cfg.SyncWorkers, func(n int) bool { return n > 0 }, func(n int) {
+		cfg.SyncWorkers = n
+	})
 
 	cfg.HeadHTML = os.Getenv("GGHSTATS_HEAD_HTML")
 	cfg.ReverseProxyRules = os.Getenv("GGHSTATS_REVERSE_PROXY_RULES")
@@ -435,6 +453,7 @@ func setupSyncCoordinator(ctx context.Context, cfg serveConfig, db *store.Store,
 		SyncStars:      true,
 		Workers:        cfg.SyncWorkers,
 	})
+	coord.SetContext(ctx)
 	if domainMetrics != nil {
 		coord.SetMetrics(domainMetrics)
 	}

@@ -148,6 +148,29 @@ func TestTrafficCoverageIsOnlyTheLatestResponse(t *testing.T) {
 	}
 }
 
+func TestTrafficMetricSuccessEmptyResponsePreservesWatermark(t *testing.T) {
+	s := tempDB(t)
+	fetched := time.Date(2026, 11, 30, 10, 0, 0, 0, time.UTC)
+	if err := s.RecordTrafficMetricSuccess("o/r", "clones", []DayRow{{Date: "2026-11-24", Count: 3, Uniques: 1}}, fetched, "2026-11-10", "2026-11-24"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RecordTrafficMetricSuccess("o/r", "clones", nil, fetched.Add(time.Hour), "2026-11-10", "2026-11-24"); err != nil {
+		t.Fatal(err)
+	}
+	st, err := s.TrafficMetricState("o/r", "clones")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.LatestObservedDate != "2026-11-24" {
+		t.Fatalf("watermark=%q, want 2026-11-24", st.LatestObservedDate)
+	}
+	completed := time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC)
+	stale, obs, err := metricIsUpstreamStale(s, "o/r", "clones", completed.AddDate(0, 0, -3).Format("2006-01-02"))
+	if err != nil || !stale || obs != "2026-11-24" {
+		t.Fatalf("stale=%v obs=%q err=%v", stale, obs, err)
+	}
+}
+
 func TestMigrateV8ResumesAfterPartialColumnAddition(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "partial-v8.db")
 	db, err := sql.Open("sqlite", path)
@@ -218,7 +241,7 @@ func TestUpsertAndQueryViews(t *testing.T) {
 	if err := s.UpsertView("owner/repo", "2026-03-21", 20, 8); err != nil {
 		t.Fatal(err)
 	}
-	// Upsert same date with lower value — MAX should keep old
+	// Upsert same date with lower value — replace semantics (GitHub revision wins)
 	if err := s.UpsertView("owner/repo", "2026-03-20", 8, 4); err != nil {
 		t.Fatal(err)
 	}
@@ -230,8 +253,8 @@ func TestUpsertAndQueryViews(t *testing.T) {
 	if len(rows) != 2 {
 		t.Fatalf("got %d rows, want 2", len(rows))
 	}
-	if rows[0].Count != 10 {
-		t.Errorf("rows[0].Count = %d, want 10 (MAX kept)", rows[0].Count)
+	if rows[0].Count != 8 || rows[0].Uniques != 4 {
+		t.Errorf("rows[0] = %+v, want count=8 uniques=4 (replaced)", rows[0])
 	}
 
 	// Upsert same date with higher value — should update
@@ -240,7 +263,7 @@ func TestUpsertAndQueryViews(t *testing.T) {
 	}
 	rows, _ = s.ViewsByRange("owner/repo", "2026-03-20", "2026-03-20")
 	if rows[0].Count != 15 {
-		t.Errorf("rows[0].Count = %d, want 15 (MAX updated)", rows[0].Count)
+		t.Errorf("rows[0].Count = %d, want 15 (replaced)", rows[0].Count)
 	}
 }
 
@@ -365,7 +388,7 @@ func TestUpsertAndQueryReferrers(t *testing.T) {
 	if err := s.UpsertReferrer("r", "2026-03-20", "github.com", 20, 5); err != nil {
 		t.Fatal(err)
 	}
-	// Upsert same — MAX keeps highest
+	// Upsert same key — replace semantics
 	if err := s.UpsertReferrer("r", "2026-03-20", "google.com", 45, 12); err != nil {
 		t.Fatal(err)
 	}

@@ -76,6 +76,40 @@ func TestReincludingRepositoryRestoresStoredReportData(t *testing.T) {
 	}
 }
 
+func TestRegisterRepoPreserveVisibility(t *testing.T) {
+	s := tempDB(t)
+	if err := s.UpsertRepoWithVisibility("acme/private", "old", 7, 0, 0, 0, 0, false, false, "", VisibilityPrivate); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RegisterRepoPreserveVisibility("acme/private", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RegisterRepoPreserveVisibility("acme/new", "fresh"); err != nil {
+		t.Fatal(err)
+	}
+	states, err := s.ListRepoReportStates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, st := range states {
+		got[st.Name] = st.GitHubVisibility
+	}
+	if got["acme/private"] != VisibilityPrivate {
+		t.Fatalf("private repo visibility = %q, want private", got["acme/private"])
+	}
+	if got["acme/new"] != VisibilityUnknown {
+		t.Fatalf("new repo visibility = %q, want unknown", got["acme/new"])
+	}
+	r, err := s.RepoByName("acme/private")
+	if err != nil || r == nil || r.Stars != 7 || r.Description != "old" {
+		t.Fatalf("existing metadata changed: %#v, %v", r, err)
+	}
+	if ok, err := s.ReportRepoByName(ReportVisibility{}, "acme/private"); err != nil || ok != nil {
+		t.Fatalf("private repo must stay hidden from default scope: %v, %v", ok, err)
+	}
+}
+
 func seedReportPolicyRepos(t *testing.T, s *Store) {
 	t.Helper()
 	for _, repo := range []struct{ name, visibility string }{

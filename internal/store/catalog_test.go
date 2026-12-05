@@ -210,6 +210,25 @@ func TestFilterFeaturedSearch(t *testing.T) {
 	}
 }
 
+func TestFilterFeaturedSearchEscapesWildcards(t *testing.T) {
+	s := tempDB(t)
+	seedFeatured(t, s)
+	for _, q := range []string{"%", "_", "\\"} {
+		got, total := filterFeatured(t, s, q, "", "asc", 1, 100)
+		if total != 0 || len(got) != 0 {
+			t.Fatalf("query %q = %v (total %d), want no matches", q, got, total)
+		}
+	}
+	mustAddFeatured(t, s, "pct/100%_done")
+	got, total := filterFeatured(t, s, "100%_", "", "asc", 1, 100)
+	if total != 1 || len(got) != 1 || got[0] != "pct/100%_done" {
+		t.Fatalf("literal %%_ = %v (total %d), want [pct/100%%_done]", got, total)
+	}
+	if got, _ := filterFeatured(t, s, "100_d", "", "asc", 1, 100); len(got) != 0 {
+		t.Fatalf("'_' must not match '%%': %v", got)
+	}
+}
+
 func TestFilterFeaturedPagination(t *testing.T) {
 	s := tempDB(t)
 	seedFeatured(t, s)
