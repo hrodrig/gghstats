@@ -553,7 +553,7 @@ Remote client config (when exposed behind TLS; see **[gghstats-selfhosted](https
 }
 ```
 
-**Security notes:** keep `--mode ro` unless an agent needs to mutate tracked/featured repos; never expose `--mode rw` or `/mcp` on a non-loopback interface without `--token` / `GGHSTATS_MCP_TOKEN` and TLS at your reverse proxy.
+**Security notes:** keep `--mode ro` unless an agent needs to mutate tracked/featured repos; **`rw` always requires `--token` / `GGHSTATS_MCP_TOKEN`**. Never expose `/mcp` on a non-loopback interface without a token and TLS at your reverse proxy. Tokenless loopback `/mcp` rejects forwarded client headers (`X-Forwarded-For` / `Forwarded`).
 
 [Back to top](#gghstats)
 
@@ -636,10 +636,10 @@ Copy [`.env.example`](.env.example) → `.env` in this repository when running `
 | `GGHSTATS_SYNC_WORKERS` | `4` | Concurrent repos per sync cycle (same as `gghstats serve --sync-workers`) |
 | `GGHSTATS_DEMO` | `false` | Sample-data UI; no GitHub token, sync, or update check (same as `gghstats serve --demo`) |
 | `GGHSTATS_OPEN_BROWSER` | `false` | Open the default browser when the server is ready (same as `gghstats serve --open`) |
-| `GGHSTATS_API_TOKEN` | (none) | If set, JSON API routes **and** HTML `GET /{owner}/{repo}/traffic.json` **and** `GET /export.jsonl` require matching `x-api-token`. If unset, authenticated JSON returns **404**, but `traffic.json` / `export.jsonl` stay public like other HTML report surfaces (still report-scoped). See [HTTP API (JSON)](#http-api-json) and [docs/api.md](docs/api.md). |
+| `GGHSTATS_API_TOKEN` | (none) | If set, JSON API routes **and** HTML `GET /{owner}/{repo}/traffic.json` **and** `GET /export.jsonl` require matching `x-api-token`. **Does not** gate the HTML dashboard (`/`, `/h2h`, `/{owner}/{repo}`, …) or `/metrics` — use `GGHSTATS_WHITELIST`, a loopback/`127.0.0.1` publish bind, or `GGHSTATS_API_ONLY=true` for private data. If unset, authenticated JSON returns **404**, but `traffic.json` / `export.jsonl` stay public like other HTML report surfaces (still report-scoped). See [HTTP API (JSON)](#http-api-json) and [docs/api.md](docs/api.md). |
 | `GGHSTATS_API_ONLY` | `false` | When true, skip HTML dashboard and SEO (`/robots.txt`, `/sitemap.xml`); JSON/probes still work |
 | `GGHSTATS_CORS_ORIGINS` | `*` (empty) | Comma-separated allowed `Origin` values for authenticated JSON; empty = `*`. Warns at startup if API-only + `*` |
-| `GGHSTATS_CSP` | report-only | **Production:** set `enforce` when `GGHSTATS_HEAD_HTML` is empty. With `HEAD_HTML` set, enforce is ignored (startup warn) and Report-Only stays. The CSP uses a per-request script nonce and no `'unsafe-inline'`. |
+| `GGHSTATS_CSP` | enforce (when HeadHTML empty) | Default **enforce** when `GGHSTATS_HEAD_HTML` is empty; set `report-only` to keep the old posture. With `HEAD_HTML` set, enforce is ignored (startup warn) and Report-Only stays. The CSP uses a per-request script nonce and no `'unsafe-inline'`. |
 | `GGHSTATS_BADGE_PUBLIC` | `true` | Set to `false` to require `x-api-token` on badge URLs (breaks `![…](url)` in GitHub READMEs unless you use a proxy) |
 | `GGHSTATS_BADGE_CACHE_SECONDS` | `300` | `Cache-Control: max-age` for badge SVG responses |
 | `GGHSTATS_PUBLIC_URL` | (none) | Optional public base URL for embed snippets, **`/sitemap.xml`**, **`/robots.txt`**, and alert dashboard links (e.g. `https://gghstats.example.com`); if unset, uses the request `Host`. On `localhost` / `127.0.0.1`, robots disallows crawling unless this is set |

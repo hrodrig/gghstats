@@ -62,6 +62,69 @@ func TestBearerAuthMiddleware(t *testing.T) {
 	}
 }
 
+func TestPrepareMCPHandlerRequiresTokenForRW(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "gghstats.db")
+	st, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	if _, err := prepareMCPHandler(serveConfig{MCPEnabled: true, MCPMode: "rw", Host: "127.0.0.1"}, st); err == nil {
+		t.Fatal("expected error for rw MCP without token even on loopback")
+	}
+	h, err := prepareMCPHandler(serveConfig{MCPEnabled: true, MCPMode: "rw", Host: "127.0.0.1", MCPToken: "secret"}, st)
+	if err != nil || h == nil {
+		t.Fatalf("rw with token should work: handler=%v err=%v", h, err)
+	}
+}
+
+func TestMCPHTTPGuardRejectsForwardedWithoutToken(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "gghstats.db")
+	st, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	h, err := prepareMCPHandler(serveConfig{MCPEnabled: true, MCPMode: "ro", Host: "127.0.0.1"}, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewReader([]byte(`{}`)))
+	req.Header.Set("X-Forwarded-For", "203.0.113.9")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("forwarded without token: got %d, want 401", rec.Code)
+	}
+}
+
+func TestMCPAddTrackedRepoRejectsInvalidNames(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "gghstats.db")
+	st, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	srv := newMCPServer(st, true, store.ReportVisibility{}, mcpLimits{})
+	for _, bad := range []string{"../../user", "../user", "owner", "a/b/c", "bad/ name"} {
+		payload, _ := json.Marshal(map[string]any{
+			"jsonrpc": "2.0",
+			"id":      1,
+			"method":  "tools/call",
+			"params": map[string]any{
+				"name":      "add_tracked_repo",
+				"arguments": map[string]any{"repo": bad},
+			},
+		})
+		resp := srv.HandleMessage(context.Background(), payload)
+		raw, _ := json.Marshal(resp)
+		if !strings.Contains(string(raw), `"isError":true`) {
+			t.Fatalf("repo %q should be rejected: %s", bad, raw)
+		}
+	}
+}
+
 func TestPrepareMCPHandlerRequiresTokenOffLoopback(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "gghstats.db")
 	st, err := store.Open(dbPath)

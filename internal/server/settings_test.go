@@ -198,6 +198,7 @@ func TestSettingsUpdateAllowsSafePreferencesOnLoopbackWithoutToken(t *testing.T)
 		DisableMetrics:    true,
 	})
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/settings", bytes.NewBufferString(`{"compact_numbers":true,"default_locale":"de"}`))
+	req.Host = "localhost"
 	req.RemoteAddr = "127.0.0.1:12345"
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
@@ -210,6 +211,7 @@ func TestSettingsUpdateAllowsSafePreferencesOnLoopbackWithoutToken(t *testing.T)
 		t.Fatalf("updated values = %+v", values)
 	}
 	get := httptest.NewRequest(http.MethodGet, "/settings?lang=en", nil)
+	get.Host = "localhost"
 	get.RemoteAddr = "[::1]:12345"
 	page := httptest.NewRecorder()
 	h.ServeHTTP(page, get)
@@ -252,6 +254,7 @@ func TestSettingsUpdateDeniesLoopbackWhenForwardedHeadersPresent(t *testing.T) {
 		DisableMetrics:    true,
 	})
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/settings", bytes.NewBufferString(`{"compact_numbers":true}`))
+	req.Host = "localhost"
 	req.RemoteAddr = "127.0.0.1:12345"
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Forwarded-For", "203.0.113.9")
@@ -323,6 +326,7 @@ func TestSettingsRejectsNonLoopbackRequestsWhenLocalOnly(t *testing.T) {
 	h := New(Config{Store: db, SettingsManager: manager, LocalOnlySettings: true, DisableMetrics: true})
 
 	get := httptest.NewRequest(http.MethodGet, "/settings", nil)
+	get.Host = "localhost"
 	get.RemoteAddr = "192.0.2.10:12345"
 	getWriter := httptest.NewRecorder()
 	h.ServeHTTP(getWriter, get)
@@ -331,10 +335,67 @@ func TestSettingsRejectsNonLoopbackRequestsWhenLocalOnly(t *testing.T) {
 	}
 
 	post := httptest.NewRequest(http.MethodPost, "/api/v1/settings", bytes.NewBufferString(`{"compact_numbers":true}`))
+	post.Host = "localhost"
 	post.RemoteAddr = "192.0.2.10:12345"
+	post.Header.Set("Content-Type", "application/json")
 	postWriter := httptest.NewRecorder()
 	h.ServeHTTP(postWriter, post)
 	if postWriter.Code != http.StatusNotFound {
 		t.Fatalf("non-loopback POST status = %d, want %d", postWriter.Code, http.StatusNotFound)
+	}
+}
+
+func TestSettingsMutationGuards(t *testing.T) {
+	post := httptest.NewRequest(http.MethodPost, "/api/v1/settings", nil)
+	if settingsMutationContentTypeOK(post) {
+		t.Fatal("empty Content-Type should fail")
+	}
+	post.Header.Set("Content-Type", "application/json; charset=utf-8")
+	if !settingsMutationContentTypeOK(post) {
+		t.Fatal("json Content-Type should pass")
+	}
+	get := httptest.NewRequest(http.MethodGet, "/settings", nil)
+	if !settingsMutationContentTypeOK(get) {
+		t.Fatal("GET should skip Content-Type check")
+	}
+
+	cfg := Config{}
+	post.Host = "localhost:8080"
+	post.Header.Set("Origin", "https://evil.example")
+	if settingsMutationOriginOK(cfg, post) {
+		t.Fatal("mismatched Origin should fail")
+	}
+	post.Header.Set("Origin", "http://localhost:8080")
+	if !settingsMutationOriginOK(cfg, post) {
+		t.Fatal("matching Origin should pass")
+	}
+	post.Header.Del("Origin")
+	if !settingsMutationOriginOK(cfg, post) {
+		t.Fatal("empty Origin should pass")
+	}
+	post.Header.Set("Origin", ":::bad")
+	if settingsMutationOriginOK(cfg, post) {
+		t.Fatal("invalid Origin should fail")
+	}
+}
+
+func TestLoopbackHostGuard(t *testing.T) {
+	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	h := loopbackHostGuard(inner)
+	okReq := httptest.NewRequest(http.MethodGet, "/", nil)
+	okReq.Host = "127.0.0.1:8080"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, okReq)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("loopback host status=%d", rec.Code)
+	}
+	bad := httptest.NewRequest(http.MethodGet, "/", nil)
+	bad.Host = "evil.example"
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, bad)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("evil host status=%d want 403", rec.Code)
 	}
 }

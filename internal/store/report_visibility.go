@@ -147,21 +147,42 @@ func (s *Store) ReportRepoByName(scope ReportVisibility, name string) (*RepoSumm
 }
 
 func (s *Store) ListReportRepos(scope ReportVisibility, sort, direction string) ([]RepoSummary, error) {
-	repos, err := s.ListRepos(sort, direction)
+	allowed := map[string]bool{
+		"name": true, "stars": true, "forks": true,
+		"total_views": true, "total_clones": true,
+		"clones_1d": true, "clones_7d": true, "clones_30d": true,
+	}
+	if !allowed[sort] {
+		sort = "total_views"
+	}
+	if direction != "asc" {
+		direction = "desc"
+	}
+	order := listReposOrderClause(sort, direction)
+	q := listReposSQLBase + `
+		AND (r.report_policy = 'include'
+		     OR (r.report_policy <> 'exclude'
+		         AND (r.github_visibility = 'public' OR (r.github_visibility = 'private' AND ?))))
+` + order
+	rows, err := s.db.Query(q, boolToInt(scope.IncludePrivate))
 	if err != nil {
 		return nil, err
 	}
-	out := make([]RepoSummary, 0, len(repos))
-	for _, repo := range repos {
-		ok, err := s.reportVisible(repo.Name, scope)
-		if err != nil {
+	defer rows.Close()
+	var out []RepoSummary
+	for rows.Next() {
+		var r RepoSummary
+		if err := rows.Scan(
+			&r.Name, &r.Description, &r.Stars, &r.Forks, &r.Watchers,
+			&r.Issues, &r.PRs, &r.Fork, &r.ParentFullName, &r.Archived,
+			&r.TotalViews, &r.TotalUniques, &r.TotalClones, &r.CloneUniques,
+			&r.Clones1d, &r.Clones7d, &r.Clones30d,
+		); err != nil {
 			return nil, err
 		}
-		if ok {
-			out = append(out, repo)
-		}
+		out = append(out, r)
 	}
-	return out, nil
+	return out, rows.Err()
 }
 
 func (s *Store) ReportRepoCount(scope ReportVisibility) (int, error) {

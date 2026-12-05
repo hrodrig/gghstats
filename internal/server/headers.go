@@ -64,8 +64,13 @@ func securityHeadersMiddleware(cfg Config, next http.Handler) http.Handler {
 func applyCSPHeaders(h http.Header, cfg Config, nonce string) {
 	csp := buildCSP(nonce)
 	mode := strings.ToLower(strings.TrimSpace(cfg.CSPMode))
-	enforce := mode == "enforce"
-	if enforce && strings.TrimSpace(string(cfg.HeadHTML)) != "" {
+	headHTML := strings.TrimSpace(string(cfg.HeadHTML))
+	// Default to enforce when HeadHTML is empty; explicit report-only keeps the old posture.
+	enforce := mode == "enforce" || (mode == "" && headHTML == "")
+	if mode == "report-only" || mode == "report_only" {
+		enforce = false
+	}
+	if enforce && headHTML != "" {
 		// Custom HeadHTML may inject arbitrary scripts; stay report-only.
 		h.Set("Content-Security-Policy-Report-Only", csp)
 		return

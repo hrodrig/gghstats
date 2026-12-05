@@ -174,9 +174,11 @@ func newReverseProxyHandler(rule ReverseProxyRule) http.Handler {
 		}
 	}
 
-	// Hide the backend's CSP from the response and fix MIME types.
+	// Hide backend CSP (embeds under the gghstats origin), drop Set-Cookie so a
+	// backend cannot mint cookies on this origin, and fix JS MIME types.
 	proxy.ModifyResponse = func(resp *http.Response) error {
 		resp.Header.Del("Content-Security-Policy")
+		resp.Header.Del("Set-Cookie")
 		if strings.HasSuffix(resp.Request.URL.Path, ".js") {
 			resp.Header.Set("Content-Type", "application/javascript; charset=utf-8")
 		}
@@ -186,8 +188,9 @@ func newReverseProxyHandler(rule ReverseProxyRule) http.Handler {
 	return proxy
 }
 
-// stripProxyAuthHeaders removes gghstats credentials that must not reach backends.
+// stripProxyAuthHeaders removes credentials that must not reach backends.
 func stripProxyAuthHeaders(req *http.Request) {
+	req.Header.Del("Authorization")
 	req.Header.Del("X-Api-Token")
 	req.Header.Del("x-api-token")
 

@@ -20,17 +20,20 @@ type MiddlewareSkip struct {
 // Use WhitelistMiddlewareSkip when building the IP-whitelist skip list so proxy
 // embeds remain reachable under a global whitelist.
 func PublicMiddlewareSkip(_ []ReverseProxyRule) MiddlewareSkip {
+	// Metrics and static stay exempt. healthz and badges share the rate limiter
+	// so SQLite-backed probes cannot be an unbounded scrape vector.
 	return MiddlewareSkip{
-		Exact:    []string{MetricsPath, HealthzPath},
-		Prefixes: []string{BadgePathPrefix, "/static/"},
+		Exact:    []string{MetricsPath},
+		Prefixes: []string{"/static/"},
 	}
 }
 
-// WhitelistMiddlewareSkip is PublicMiddlewareSkip plus each reverse-proxy Local
-// prefix. Dashboard embeds (e.g. /kiko/) must stay reachable when a global IP
-// whitelist is enabled; rate limiting still applies via PublicMiddlewareSkip.
+// WhitelistMiddlewareSkip keeps probes/badges whitelist-exempt (README embeds)
+// plus each reverse-proxy Local prefix.
 func WhitelistMiddlewareSkip(proxyRules []ReverseProxyRule) MiddlewareSkip {
 	skip := PublicMiddlewareSkip(nil)
+	skip.Exact = append(skip.Exact, HealthzPath)
+	skip.Prefixes = append(skip.Prefixes, BadgePathPrefix)
 	for _, r := range proxyRules {
 		if r.Local == "" {
 			continue

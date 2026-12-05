@@ -12,6 +12,12 @@ func parseSyncRepoQuery(raw string) (string, error) {
 	if raw == "" {
 		return "", nil
 	}
+	return NormalizeRepoFullName(raw)
+}
+
+// NormalizeRepoFullName validates a required owner/name repository id.
+func NormalizeRepoFullName(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
 	owner, name, ok := strings.Cut(raw, "/")
 	if !ok || owner == "" || name == "" || strings.Contains(name, "/") {
 		return "", fmt.Errorf("repo must be owner/name")
@@ -23,7 +29,7 @@ func parseSyncRepoQuery(raw string) (string, error) {
 }
 
 func isGitHubNameSegment(s string) bool {
-	if s == "" || len(s) > 100 {
+	if s == "" || s == "." || s == ".." || len(s) > 100 {
 		return false
 	}
 	for _, r := range s {
