@@ -403,8 +403,28 @@ func (s *Store) RenameRepo(oldName, newName string, githubID int64) error {
 	if err := tx.QueryRow(`SELECT COUNT(*) FROM repos WHERE name = ?`, newName).Scan(&destExists); err != nil {
 		return err
 	}
+	if err := renameRepoMergeTraffic(tx, oldName, newName); err != nil {
+		return err
+	}
+	if err := renameRepoCatalog(tx, oldName, newName); err != nil {
+		return err
+	}
+	if err := renameRepoRow(tx, oldName, newName, destExists > 0); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(
+		`INSERT INTO repo_aliases (alias, repo, github_id, created_at)
+		 VALUES (?, ?, ?, ?)
+		 ON CONFLICT(alias) DO UPDATE SET repo = excluded.repo, github_id = excluded.github_id`,
+		oldName, newName, githubID, time.Now().UTC().Format(time.RFC3339),
+	); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
-	mergeTraffic := []struct{ insert, delete string }{
+func renameRepoMergeTraffic(tx *sql.Tx, oldName, newName string) error {
+	pairs := []struct{ insert, delete string }{
 		{
 			`INSERT INTO views (repo, date, count, uniques)
 			 SELECT ?, date, count, uniques FROM views WHERE repo = ?
@@ -464,7 +484,7 @@ func (s *Store) RenameRepo(oldName, newName string, githubID int64) error {
 			`DELETE FROM traffic_metric_coverage WHERE repo = ?`,
 		},
 	}
-	for _, q := range mergeTraffic {
+	for _, q := range pairs {
 		if _, err := tx.Exec(q.insert, newName, oldName); err != nil {
 			return err
 		}
@@ -472,44 +492,36 @@ func (s *Store) RenameRepo(oldName, newName string, githubID int64) error {
 			return err
 		}
 	}
+	return nil
+}
 
-	for _, q := range []string{
-		`INSERT OR IGNORE INTO pins (name, created_at) SELECT ?, created_at FROM pins WHERE name = ?`,
-		`DELETE FROM pins WHERE name = ?`,
-		`INSERT OR IGNORE INTO featured (name, created_at, sort, parent_full_name, upstream_full_name, upstream_description, upstream_stars, fork, meta_updated_at)
-		 SELECT ?, created_at, sort, parent_full_name, upstream_full_name, upstream_description, upstream_stars, fork, meta_updated_at FROM featured WHERE name = ?`,
-		`DELETE FROM featured WHERE name = ?`,
-		`UPDATE repo_aliases SET repo = ? WHERE repo = ?`,
-	} {
-		// alternating insert/delete pairs use (new, old) then (old); UPDATE uses (new, old)
-		if strings.HasPrefix(q, "DELETE") {
-			if _, err := tx.Exec(q, oldName); err != nil {
-				return err
-			}
-			continue
-		}
-		if _, err := tx.Exec(q, newName, oldName); err != nil {
+func renameRepoCatalog(tx *sql.Tx, oldName, newName string) error {
+	stmts := []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT OR IGNORE INTO pins (name, created_at) SELECT ?, created_at FROM pins WHERE name = ?`, []any{newName, oldName}},
+		{`DELETE FROM pins WHERE name = ?`, []any{oldName}},
+		{`INSERT OR IGNORE INTO featured (name, created_at, sort, parent_full_name, upstream_full_name, upstream_description, upstream_stars, fork, meta_updated_at)
+		 SELECT ?, created_at, sort, parent_full_name, upstream_full_name, upstream_description, upstream_stars, fork, meta_updated_at FROM featured WHERE name = ?`, []any{newName, oldName}},
+		{`DELETE FROM featured WHERE name = ?`, []any{oldName}},
+		{`UPDATE repo_aliases SET repo = ? WHERE repo = ?`, []any{newName, oldName}},
+	}
+	for _, s := range stmts {
+		if _, err := tx.Exec(s.sql, s.args...); err != nil {
 			return err
 		}
 	}
+	return nil
+}
 
-	if destExists > 0 {
-		if _, err := tx.Exec(`DELETE FROM repos WHERE name = ?`, oldName); err != nil {
-			return err
-		}
-	} else if _, err := tx.Exec(`UPDATE repos SET name = ? WHERE name = ?`, newName, oldName); err != nil {
+func renameRepoRow(tx *sql.Tx, oldName, newName string, destExists bool) error {
+	if destExists {
+		_, err := tx.Exec(`DELETE FROM repos WHERE name = ?`, oldName)
 		return err
 	}
-
-	if _, err := tx.Exec(
-		`INSERT INTO repo_aliases (alias, repo, github_id, created_at)
-		 VALUES (?, ?, ?, ?)
-		 ON CONFLICT(alias) DO UPDATE SET repo = excluded.repo, github_id = excluded.github_id`,
-		oldName, newName, githubID, time.Now().UTC().Format(time.RFC3339),
-	); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err := tx.Exec(`UPDATE repos SET name = ? WHERE name = ?`, newName, oldName)
+	return err
 }
 
 // --- Upsert methods ---

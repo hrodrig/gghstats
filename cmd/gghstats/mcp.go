@@ -185,43 +185,16 @@ func registerMCPReadOnlyTools(srv *server.MCPServer, st *store.Store, scope stor
 			mcp.WithDescription("List report-visible tracked repositories with aggregated traffic totals."),
 			mcp.WithReadOnlyHintAnnotation(true),
 		),
-		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			repos, err := st.ListReportRepos(scope, "total_views", "desc")
-			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
-			}
-			return jsonToolResult(repos)
-		},
+		mcpListTrackedRepos(st, scope),
 	)
-
 	srv.AddTool(
 		mcp.NewTool("get_repo_summary",
 			mcp.WithDescription("Fetch aggregated historical totals and date extent for a report-visible repository."),
 			mcp.WithString("repo", mcp.Required(), mcp.Description("Repository in owner/name format.")),
 			mcp.WithReadOnlyHintAnnotation(true),
 		),
-		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			repo, err := req.RequireString("repo")
-			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
-			}
-			summary, err := mcpRequireReportRepo(st, scope, repo)
-			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
-			}
-			minDate, maxDate, hasExtent, err := st.TrafficDateExtentForRepo(repo)
-			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
-			}
-			return jsonToolResult(map[string]any{
-				"summary":    summary,
-				"has_extent": hasExtent,
-				"min_date":   minDate,
-				"max_date":   maxDate,
-			})
-		},
+		mcpGetRepoSummary(st, scope),
 	)
-
 	srv.AddTool(
 		mcp.NewTool("get_traffic_timeseries",
 			mcp.WithDescription("Retrieve daily views and clones time series for a report-visible repository."),
@@ -230,33 +203,8 @@ func registerMCPReadOnlyTools(srv *server.MCPServer, st *store.Store, scope stor
 			mcp.WithString("end_date", mcp.Description("End date (YYYY-MM-DD), defaults to today.")),
 			mcp.WithReadOnlyHintAnnotation(true),
 		),
-		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			repo, err := req.RequireString("repo")
-			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
-			}
-			if _, err := mcpRequireReportRepo(st, scope, repo); err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
-			}
-			from, to := defaultDateRange(req.GetString("start_date", ""), req.GetString("end_date", ""))
-			views, err := st.ViewsByRange(repo, from, to)
-			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
-			}
-			clones, err := st.ClonesByRange(repo, from, to)
-			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
-			}
-			return jsonToolResult(map[string]any{
-				"repo":       repo,
-				"start_date": from,
-				"end_date":   to,
-				"views":      views,
-				"clones":     clones,
-			})
-		},
+		mcpGetTrafficTimeseries(st, scope),
 	)
-
 	srv.AddTool(
 		mcp.NewTool("get_top_referrers",
 			mcp.WithDescription("Retrieve historical referrer domains and view counts for a report-visible repository."),
@@ -265,51 +213,119 @@ func registerMCPReadOnlyTools(srv *server.MCPServer, st *store.Store, scope stor
 			mcp.WithString("end_date", mcp.Description("End date (YYYY-MM-DD), defaults to today.")),
 			mcp.WithReadOnlyHintAnnotation(true),
 		),
-		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			repo, err := req.RequireString("repo")
-			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
-			}
-			if _, err := mcpRequireReportRepo(st, scope, repo); err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
-			}
-			from, to := defaultDateRange(req.GetString("start_date", ""), req.GetString("end_date", ""))
-			refs, err := st.ReferrersByRange(repo, from, to)
-			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
-			}
-			return jsonToolResult(map[string]any{
-				"repo":       repo,
-				"start_date": from,
-				"end_date":   to,
-				"referrers":  refs,
-			})
-		},
+		mcpGetTopReferrers(st, scope),
 	)
-
 	srv.AddTool(
 		mcp.NewTool("list_featured_repos",
 			mcp.WithDescription("List featured showcase repositories that are report-visible."),
 			mcp.WithReadOnlyHintAnnotation(true),
 		),
-		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			featured, err := st.ListFeatured()
+		mcpListFeaturedRepos(st, scope),
+	)
+}
+
+func mcpListTrackedRepos(st *store.Store, scope store.ReportVisibility) server.ToolHandlerFunc {
+	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		repos, err := st.ListReportRepos(scope, "total_views", "desc")
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+		return jsonToolResult(repos)
+	}
+}
+
+func mcpGetRepoSummary(st *store.Store, scope store.ReportVisibility) server.ToolHandlerFunc {
+	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		repo, err := req.RequireString("repo")
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+		summary, err := mcpRequireReportRepo(st, scope, repo)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+		minDate, maxDate, hasExtent, err := st.TrafficDateExtentForRepo(repo)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+		return jsonToolResult(map[string]any{
+			"summary":    summary,
+			"has_extent": hasExtent,
+			"min_date":   minDate,
+			"max_date":   maxDate,
+		})
+	}
+}
+
+func mcpGetTrafficTimeseries(st *store.Store, scope store.ReportVisibility) server.ToolHandlerFunc {
+	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		repo, err := req.RequireString("repo")
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+		if _, err := mcpRequireReportRepo(st, scope, repo); err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+		from, to := defaultDateRange(req.GetString("start_date", ""), req.GetString("end_date", ""))
+		views, err := st.ViewsByRange(repo, from, to)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+		clones, err := st.ClonesByRange(repo, from, to)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+		return jsonToolResult(map[string]any{
+			"repo":       repo,
+			"start_date": from,
+			"end_date":   to,
+			"views":      views,
+			"clones":     clones,
+		})
+	}
+}
+
+func mcpGetTopReferrers(st *store.Store, scope store.ReportVisibility) server.ToolHandlerFunc {
+	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		repo, err := req.RequireString("repo")
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+		if _, err := mcpRequireReportRepo(st, scope, repo); err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+		from, to := defaultDateRange(req.GetString("start_date", ""), req.GetString("end_date", ""))
+		refs, err := st.ReferrersByRange(repo, from, to)
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+		return jsonToolResult(map[string]any{
+			"repo":       repo,
+			"start_date": from,
+			"end_date":   to,
+			"referrers":  refs,
+		})
+	}
+}
+
+func mcpListFeaturedRepos(st *store.Store, scope store.ReportVisibility) server.ToolHandlerFunc {
+	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		featured, err := st.ListFeatured()
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+		out := featured[:0]
+		for _, f := range featured {
+			ok, err := st.ReportRepoByName(scope, f.Name)
 			if err != nil {
 				return mcp.NewToolResultError(err.Error()), nil
 			}
-			out := featured[:0]
-			for _, f := range featured {
-				ok, err := st.ReportRepoByName(scope, f.Name)
-				if err != nil {
-					return mcp.NewToolResultError(err.Error()), nil
-				}
-				if ok != nil {
-					out = append(out, f)
-				}
+			if ok != nil {
+				out = append(out, f)
 			}
-			return jsonToolResult(out)
-		},
-	)
+		}
+		return jsonToolResult(out)
+	}
 }
 
 func registerMCPReadWriteTools(srv *server.MCPServer, st *store.Store) {
