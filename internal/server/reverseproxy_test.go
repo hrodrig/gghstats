@@ -240,8 +240,12 @@ func TestPublicMiddlewareSkipOmitsProxyPrefixes(t *testing.T) {
 	if !skip.matches("/static/app.js") {
 		t.Error("/static/app.js should match (exempt)")
 	}
-	if !skip.matches("/api/v1/badge/o/r") {
-		t.Error("/api/v1/badge/o/r should match (exempt)")
+	if skip.matches("/api/v1/badge/o/r") {
+		t.Error("/api/v1/badge/o/r must NOT be rate-limit exempt")
+	}
+	wl := WhitelistMiddlewareSkip(nil)
+	if !wl.matches("/api/v1/badge/o/r") {
+		t.Error("/api/v1/badge/o/r should be whitelist-exempt")
 	}
 	if !skip.matches(MetricsPath) {
 		t.Error("/metrics should match (exempt)")

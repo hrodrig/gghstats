@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -105,8 +106,8 @@ type Config struct {
 	// CORSOrigins is the Access-Control-Allow-Origin value for authenticated JSON APIs.
 	// Empty means "*". Multiple origins are joined as a single allow-list check (see setAPICORS).
 	CORSOrigins []string
-	// CSPMode: "" or "report-only" (default) sends Content-Security-Policy-Report-Only;
-	// "enforce" sends Content-Security-Policy when HeadHTML is empty.
+	// CSPMode: "" defaults to enforce when HeadHTML is empty; "report-only" keeps
+	// Content-Security-Policy-Report-Only; "enforce" sends Content-Security-Policy when HeadHTML is empty.
 	CSPMode string
 	// MCPHandler, when non-nil, is mounted at /mcp inside the middleware chain
 	// (whitelist + rate limit) so the MCP endpoint cannot bypass those controls.
@@ -313,7 +314,31 @@ func finalizeHandler(cfg Config, mux *http.ServeMux) http.Handler {
 		h = cfg.RateLimiter.Middleware(h, rateSkip)
 	}
 	h = securityHeadersMiddleware(cfg, h)
+	if cfg.LocalOnlySettings {
+		h = loopbackHostGuard(h)
+	}
 	return h
+}
+
+// loopbackHostGuard rejects DNS-rebinding Host headers on loopback binds.
+func loopbackHostGuard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := r.Host
+		if h, _, err := net.SplitHostPort(host); err == nil {
+			host = h
+		}
+		host = strings.Trim(host, "[]")
+		switch strings.ToLower(host) {
+		case "", "localhost", "127.0.0.1", "::1":
+			next.ServeHTTP(w, r)
+			return
+		}
+		if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+			next.ServeHTTP(w, r)
+			return
+		}
+		http.Error(w, "forbidden host", http.StatusForbidden)
+	})
 }
 
 // --- Middleware ---
@@ -797,7 +822,8 @@ func handleIndex(cfg Config, db *store.Store, tmpl *template.Template) http.Hand
 		sort, dir, query, page, perPage := parseIndexQueryParams(r)
 		repos, err := loadFilteredIndexRepos(db, cfg.ReportVisibility, sort, dir, query)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			slog.Error("index repos", "error", err)
+			http.Error(w, "internal server error", http.StatusInternalServerError)
 			return
 		}
 		editable, _ := effectiveEditableSettings(cfg)
@@ -805,7 +831,8 @@ func handleIndex(cfg Config, db *store.Store, tmpl *template.Template) http.Hand
 			db, repoNamesFromSummaries(repos), localeFromRequest(r, cfg), editable.CompactNumbers,
 		)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			slog.Error("index clones chart", "error", err)
+			http.Error(w, "internal server error", http.StatusInternalServerError)
 			return
 		}
 		kpiStars, kpiForks, kpiClones, kpiCloneUniques, kpiViews, kpiViewUniques := sumIndexKPIs(repos)
@@ -912,7 +939,8 @@ func handleRepoPage(cfg Config, db *store.Store, tmpl *template.Template) http.H
 
 		summary, err := db.ReportRepoByName(cfg.ReportVisibility, fullName)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			slog.Error("handler error", "error", err)
+			http.Error(w, "internal server error", http.StatusInternalServerError)
 			return
 		}
 		if summary == nil {

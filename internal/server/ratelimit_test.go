@@ -342,7 +342,7 @@ func TestRateLimiterSkipsExemptPaths(t *testing.T) {
 		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusOK)
 		}),
-		MiddlewareSkip{Exact: []string{"/metrics", "/api/v1/healthz"}, Prefixes: []string{BadgePathPrefix}},
+		MiddlewareSkip{Exact: []string{"/metrics"}, Prefixes: []string{"/static/"}},
 	)
 
 	// Exhaust the single burst.
@@ -363,19 +363,26 @@ func TestRateLimiterSkipsExemptPaths(t *testing.T) {
 		t.Errorf("expected 429 on /, got %d", rec.Code)
 	}
 
-	// healthz and badges should still pass (exempt).
-	for _, path := range []string{"/metrics", "/api/v1/healthz", "/api/v1/badge/o/r?metric=clones"} {
+	// metrics stays exempt; healthz/badges share the limiter.
+	req = httptest.NewRequest("GET", "/metrics", nil)
+	req.RemoteAddr = "10.0.0.1:12345"
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != 200 {
+		t.Errorf("exempt /metrics: got %d, want 200", rec.Code)
+	}
+	for _, path := range []string{"/api/v1/healthz", "/api/v1/badge/o/r?metric=clones"} {
 		req := httptest.NewRequest("GET", path, nil)
 		req.RemoteAddr = "10.0.0.1:12345"
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != 200 {
-			t.Errorf("exempt %s: got %d, want 200", path, rec.Code)
+		if rec.Code != 429 {
+			t.Errorf("%s should be rate limited, got %d", path, rec.Code)
 		}
 	}
 }
 
-func TestRateLimiterSkipsBadgePrefix(t *testing.T) {
+func TestRateLimiterAppliesToBadges(t *testing.T) {
 	rl := NewRateLimiter(RateLimitConfig{
 		Enabled:  true,
 		Requests: 1,
@@ -398,22 +405,12 @@ func TestRateLimiterSkipsBadgePrefix(t *testing.T) {
 	if rec.Code != 200 {
 		t.Fatal("expected first request on / to pass")
 	}
-	req = httptest.NewRequest("GET", "/", nil)
+	req = httptest.NewRequest("GET", "/api/v1/badge/o/r?metric=clones", nil)
 	req.RemoteAddr = "10.0.0.1:12345"
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	if rec.Code != 429 {
-		t.Fatalf("expected / to be rate limited, got %d", rec.Code)
-	}
-
-	for i := 0; i < 50; i++ {
-		req = httptest.NewRequest("GET", "/api/v1/badge/o/r?metric=clones", nil)
-		req.RemoteAddr = "10.0.0.1:12345"
-		rec = httptest.NewRecorder()
-		handler.ServeHTTP(rec, req)
-		if rec.Code != 200 {
-			t.Fatalf("badge request %d: got %d, want 200", i, rec.Code)
-		}
+		t.Fatalf("expected badge to share rate limit, got %d", rec.Code)
 	}
 }
 

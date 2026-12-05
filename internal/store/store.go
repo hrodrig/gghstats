@@ -1352,6 +1352,46 @@ func (s *Store) queryListReposRows(sort, direction string) (*sql.Rows, error) {
 }
 
 // ListRepos returns all non-hidden repos with their aggregated traffic totals.
+func listReposOrderClause(sort, direction string) string {
+	key := sort + ":" + direction
+	switch key {
+	case "name:asc":
+		return listReposOrderNameAsc
+	case "name:desc":
+		return listReposOrderNameDesc
+	case "stars:asc":
+		return listReposOrderStarsAsc
+	case "stars:desc":
+		return listReposOrderStarsDesc
+	case "forks:asc":
+		return listReposOrderForksAsc
+	case "forks:desc":
+		return listReposOrderForksDesc
+	case "total_views:asc":
+		return listReposOrderTotalViewsAsc
+	case "total_views:desc":
+		return listReposOrderTotalViewsDesc
+	case "total_clones:asc":
+		return listReposOrderTotalClonesAsc
+	case "total_clones:desc":
+		return listReposOrderTotalClonesDesc
+	case "clones_1d:asc":
+		return listReposOrderClones1dAsc
+	case "clones_1d:desc":
+		return listReposOrderClones1dDesc
+	case "clones_7d:asc":
+		return listReposOrderClones7dAsc
+	case "clones_7d:desc":
+		return listReposOrderClones7dDesc
+	case "clones_30d:asc":
+		return listReposOrderClones30dAsc
+	case "clones_30d:desc":
+		return listReposOrderClones30dDesc
+	default:
+		return listReposOrderTotalViewsDesc
+	}
+}
+
 func (s *Store) ListRepos(sort, direction string) ([]RepoSummary, error) {
 	allowed := map[string]bool{
 		"name": true, "stars": true, "forks": true,

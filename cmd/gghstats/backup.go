@@ -19,6 +19,12 @@ func runBackup(args []string) error {
 	if output == "" {
 		return fmt.Errorf("--output is required")
 	}
+	if _, err := os.Stat(dbPath); err != nil {
+		if os.IsNotExist(err) {
+			return fmt.Errorf("database does not exist: %s", dbPath)
+		}
+		return fmt.Errorf("stat database: %w", err)
+	}
 
 	db, err := store.Open(dbPath)
 	if err != nil {

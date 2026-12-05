@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"html/template"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -56,7 +57,8 @@ func handleH2HPage(cfg Config, db *store.Store, tmpl *template.Template) http.Ha
 
 		repos, err := db.ListReportRepos(cfg.ReportVisibility, "name", "asc")
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			slog.Error("h2h page", "error", err)
+			http.Error(w, "internal server error", http.StatusInternalServerError)
 			return
 		}
 
@@ -66,7 +68,8 @@ func handleH2HPage(cfg Config, db *store.Store, tmpl *template.Template) http.Ha
 		data := newH2HPageData(lb, repos, rawA, rawB, interval)
 
 		if err := applyH2HComparison(&data, bundle, loc, db, cfg.ReportVisibility, rawA, rawB, interval); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			slog.Error("h2h page", "error", err)
+			http.Error(w, "internal server error", http.StatusInternalServerError)
 			return
 		}
 		if data.Error != "" {

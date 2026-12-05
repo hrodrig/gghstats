@@ -377,7 +377,7 @@ func runServe(args []string) error {
 			WhitelistEnabled:         whitelist != nil,
 			TrustedProxiesConfigured: trusted.Configured(),
 			CORSConfigured:           len(corsOrigins) > 0,
-			CSPEnforced:              strings.EqualFold(strings.TrimSpace(cfg.CSPMode), "enforce") && strings.TrimSpace(cfg.HeadHTML) == "",
+			CSPEnforced:              (cfg.CSPMode == "" || strings.EqualFold(strings.TrimSpace(cfg.CSPMode), "enforce")) && strings.TrimSpace(cfg.HeadHTML) == "" && !strings.EqualFold(strings.TrimSpace(cfg.CSPMode), "report-only"),
 			CustomCSSConfigured:      cssAbs != "",
 			ReverseProxyConfigured:   len(reverseProxyRules) > 0,
 			AlertsConfigured:         len(alertSenders) > 0 && len(alertRules) > 0,
