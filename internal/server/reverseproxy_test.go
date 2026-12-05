@@ -289,7 +289,7 @@ func TestReverseProxyRateLimitedButWhitelistExempt(t *testing.T) {
 			{Local: "/analytics", URL: backend.URL},
 		},
 		RateLimiter: rl,
-		Whitelist:   NewWhitelist(WhitelistConfig{CIDRs: "10.0.0.0/8"}, ""),
+		Whitelist:   mustNewWhitelist(t, WhitelistConfig{CIDRs: "10.0.0.0/8"}, ""),
 		// Avoid Prometheus /metrics registration noise in this focused test.
 		DisableMetrics: true,
 	})

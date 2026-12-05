@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -41,27 +42,28 @@ func ParseWhitelistEnv() WhitelistConfig {
 // NewWhitelist parses a WhitelistConfig and returns a ready-to-use Whitelist.
 // When apiToken is non-empty, requests bearing a matching x-api-token header
 // bypass the IP check (token-protected API routes remain gated by apiMiddleware).
-// Returns nil if no CIDRs are configured (whitelist disabled).
-func NewWhitelist(cfg WhitelistConfig, apiToken string) *Whitelist {
+// Returns (nil, nil) if no CIDRs are configured (whitelist disabled).
+// Any invalid CIDR entry fails closed with an error (do not silently disable).
+func NewWhitelist(cfg WhitelistConfig, apiToken string) (*Whitelist, error) {
 	if cfg.CIDRs == "" {
-		return nil
+		return nil, nil
 	}
 	w := &Whitelist{apiToken: apiToken}
 	for _, raw := range strings.Split(cfg.CIDRs, ",") {
-		cidr := strings.TrimSpace(raw)
-		if cidr == "" {
+		entry := strings.TrimSpace(raw)
+		if entry == "" {
 			continue
 		}
 		// Bare IPv4 → /32; bare IPv6 → /128 (same as trusted proxies).
-		cidr = withDefaultHostMask(cidr)
-		_, net, err := net.ParseCIDR(cidr)
+		cidr := withDefaultHostMask(entry)
+		_, ipnet, err := net.ParseCIDR(cidr)
 		if err != nil {
-			continue // skip invalid entries
+			return nil, fmt.Errorf("invalid whitelist CIDR %q: %w", entry, err)
 		}
-		w.cidrs = append(w.cidrs, net)
+		w.cidrs = append(w.cidrs, ipnet)
 	}
 	if len(w.cidrs) == 0 {
-		return nil
+		return nil, fmt.Errorf("whitelist has no valid CIDRs")
 	}
 	if cfg.Paths != "" {
 		for _, p := range strings.Split(cfg.Paths, ",") {
@@ -74,7 +76,7 @@ func NewWhitelist(cfg WhitelistConfig, apiToken string) *Whitelist {
 			}
 		}
 	}
-	return w
+	return w, nil
 }
 
 // Middleware returns an HTTP middleware that only allows requests from

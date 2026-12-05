@@ -348,6 +348,7 @@ any other window is rejected at startup.
 .B GGHSTATS_WHITELIST
 Comma-separated IPs/CIDRs allowed to access the server (empty = all allowed).
 Bare IPv4 addresses become \fB/32\fR; bare IPv6 addresses become \fB/128\fR.
+Any invalid entry aborts \fBserve\fR (fail-closed; the allowlist is never silently disabled).
 .TP
 .B GGHSTATS_WHITELIST_PATHS
 Comma-separated path prefixes where the whitelist applies (empty = all routes).

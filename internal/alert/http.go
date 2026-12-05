@@ -3,9 +3,11 @@ package alert
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"time"
 )
 
@@ -43,6 +45,33 @@ func ApplyRetryConfig(cfg RetryConfig) {
 	notifyRetry = cfg
 }
 
+// sanitizeURLError strips request URLs from *url.Error so webhook secrets in
+// the path/query are not logged via slog when delivery fails. Nested url.Error
+// values are unwrapped; the result is a plain error (no %w of url.Error).
+func sanitizeURLError(err error) error {
+	if err == nil {
+		return nil
+	}
+	op := ""
+	for {
+		var ue *url.Error
+		if !errors.As(err, &ue) {
+			break
+		}
+		if ue.Op != "" {
+			op = ue.Op
+		}
+		err = ue.Err
+	}
+	if op == "" {
+		op = "http"
+	}
+	if err == nil {
+		return fmt.Errorf("%s: request failed", op)
+	}
+	return fmt.Errorf("%s: %s", op, err.Error())
+}
+
 func postJSONWithRetryClient(ctx context.Context, client *http.Client, url string, body []byte, setHeaders func(*http.Request)) error {
 	if client == nil {
 		client = notifyHTTPCli
@@ -53,7 +82,7 @@ func postJSONWithRetryClient(ctx context.Context, client *http.Client, url strin
 	for attempt := 1; attempt <= notifyRetry.MaxAttempts; attempt++ {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 		if err != nil {
-			return fmt.Errorf("create request: %w", err)
+			return fmt.Errorf("create request: %w", sanitizeURLError(err))
 		}
 		req.Header.Set("Content-Type", "application/json")
 		if setHeaders != nil {
@@ -62,7 +91,7 @@ func postJSONWithRetryClient(ctx context.Context, client *http.Client, url strin
 
 		resp, err := client.Do(req)
 		if err != nil {
-			lastErr = fmt.Errorf("send request: %w", err)
+			lastErr = fmt.Errorf("send request: %w", sanitizeURLError(err))
 		} else {
 			_, _ = io.Copy(io.Discard, resp.Body)
 			_ = resp.Body.Close()
