@@ -217,7 +217,7 @@ gocyclo:
 
 # Dir scan: exclude local build outputs — binaries embed buildinfo (older Go) and skew stdlib CVE noise vs `go version`.
 # Syft/Grype require exclusion globs to start with ./, */, or **/ (see grype catalog error).
-GRYPE_DIR_EXCLUDES := --exclude './dist/**' --exclude './gghstats'
+GRYPE_DIR_EXCLUDES := --exclude './dist/**' --exclude './gghstats' --exclude './.tmp-gocache/**'
 
 grype:
 	@if command -v grype >/dev/null 2>&1; then \
