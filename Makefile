@@ -334,7 +334,7 @@ snapshot: release-check
 
 test-release: release-check
 	@$(export_gghstats_snapshot_version); \
-	goreleaser release --snapshot --skip=publish --clean --skip=homebrew
+	goreleaser release --snapshot --skip=publish --skip=sign --clean --skip=homebrew
 
 release: release-check
 	@branch=$$(git branch --show-current 2>/dev/null); \
