@@ -496,7 +496,15 @@ sync** (or an explicit `include`). See [Upgrading to 1.5.0](#upgrading-to-150).
 
 Full reference — semantics, `--db`/`GGHSTATS_DB`, metadata sync, nav
 hide-when-empty, and troubleshooting — lives in
-**[`docs/catalog-and-featured.md`](docs/catalog-and-featured.md)**.
+**[docs/catalog-and-featured.md](docs/catalog-and-featured.md)**.
+
+### MCP server (`gghstats mcp` and `/mcp`)
+
+`gghstats` exposes a native Model Context Protocol (MCP) server for querying historical SQLite traffic data:
+
+- **Standalone (`gghstats mcp`):** supports `--transport stdio|sse|http` (default `stdio`), `--mode ro|rw` (default `ro`), `--addr` (default `:8080`), `--token`, and `--db`.
+- **Embedded in `gghstats serve`:** pass `--mcp` (`GGHSTATS_MCP=true`) to mount Streamable HTTP at `/mcp` alongside the dashboard, with optional `--mcp-mode ro|rw` and `--mcp-token`.
+- **RO vs RW:** `ro` (default) opens SQLite read-only and registers `list_tracked_repos`, `get_repo_summary`, `get_traffic_timeseries`, `get_top_referrers`, and `list_featured_repos`. `rw` adds `add_featured_repo`, `remove_featured_repo`, and `add_tracked_repo` (requires `--token` / `--mcp-token` when listening on non-loopback addresses).
 
 [Back to top](#gghstats)
 
@@ -588,6 +596,9 @@ Copy [`.env.example`](.env.example) → `.env` in this repository when running `
 | `GGHSTATS_PUBLIC_URL` | (none) | Optional public base URL for embed snippets, **`/sitemap.xml`**, **`/robots.txt`**, and alert dashboard links (e.g. `https://gghstats.example.com`); if unset, uses the request `Host`. On `localhost` / `127.0.0.1`, robots disallows crawling unless this is set |
 | `GGHSTATS_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, or `error` (slog only; startup banner always prints) |
 | `GGHSTATS_METRICS` | (enabled) | Set to `false` to disable `GET /metrics` |
+| `GGHSTATS_MCP` | `false` | Enable MCP Streamable HTTP endpoint at `/mcp` in `gghstats serve` (same as `--mcp`) |
+| `GGHSTATS_MCP_MODE` | `ro` | MCP access mode: `ro` (read-only) or `rw` (read-write) |
+| `GGHSTATS_MCP_TOKEN` | (none) | Optional Bearer token for `/mcp` (required if `rw` on non-loopback host) |
 | `GGHSTATS_METRICS_PER_REPO` | `false` | Set to `true` to expose per-repo Prometheus gauges (`owner`, `repo` labels) only for report-visible repositories; higher cardinality |
 | `GGHSTATS_CUSTOM_CSS` | (none) | Optional **regular** `.css` file: loaded **after** built-in `app.css` at `/theme/custom.css` so you can tone down neo-brutalism or replace accents (see [Custom UI theme](#custom-ui-theme-optional)) |
 | `GGHSTATS_DEFAULT_LOCALE` | `en` | Default **dashboard** language when no cookie, `?lang=`, or `Accept-Language` match (see [Web UI languages](#web-ui-languages-i18n)) |
