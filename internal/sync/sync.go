@@ -132,7 +132,6 @@ func resolveRepos(gh *github.Client, opts Options) ([]github.Repo, error) {
 }
 
 func syncRepo(gh *github.Client, db *store.Store, repo github.Repo, today string, syncStars bool, rec ErrRecorder) error {
-	name := repo.FullName
 	slog.Info("syncing repository")
 
 	repo, err := ensureRepoMetadata(gh, repo, rec)
@@ -142,6 +141,9 @@ func syncRepo(gh *github.Client, db *store.Store, repo github.Repo, today string
 	if err := upsertRepoRecord(gh, db, repo, rec); err != nil {
 		return err
 	}
+	// Use the post-metadata / post-rename canonical name for every write so
+	// traffic is not left under a stale owner/name (#174 / W24).
+	name := repo.FullName
 	trafficErr := syncRepoTraffic(gh, db, name, rec)
 	syncRepoSnapshots(gh, db, name, today, rec)
 	syncRepoStars(gh, db, repo, name, today, syncStars, rec)

@@ -7,12 +7,27 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- **MCP HTTP auth + visibility + middleware (`#169`):** require `--token` off-loopback (including `ro`); default bind `127.0.0.1:8080`; scope tools through report visibility; mount `/mcp` inside whitelist/rate-limit chain.
+- **XFF trusted-hop bypass (`#170`):** rightmost hop inside `GGHSTATS_TRUSTED_PROXIES` falls back to peer IP (no leftward walk past a trusted client).
+- **Host-header SEO poisoning (`#172`):** absolute robots/sitemap/badge bases only from `GGHSTATS_PUBLIC_URL` (relative when unset).
+- **`install.sh` verifies checksums + optional cosign (`#173`):** fail-closed SHA-256 against release `checksums.txt`; cosign verify-blob when available.
+- **Settings session cookie always `Secure` (`#175`):** `X-Forwarded-Proto` honored only from trusted peers.
+
+### Fixed
+
+- **Reverse-proxy rules fail-closed (`#171`):** validate `GGHSTATS_REVERSE_PROXY_RULES` at parse time (no startup panic).
+- **Identity rename path (`#174` / `#86`):** `RenameRepo` uses live `pins`/`featured` tables and merges split identities; sync writes traffic under the post-rename name; `SetRepoGitHubID` merges on ID conflict.
+
 ## [1.7.0] - 2026-12-05
+
+> **YANKED** on GitHub (prerelease banner). Do not install. Use **v1.6.10** until a follow-up patch (planned **v1.7.1**) ships the Unreleased security/identity fixes above. Tag kept for history — do not recreate `v1.7.0`.
 
 ### Added
 
-- **Stable repository identity (`#86`):** `migrateV9` adds nullable unique `github_id` on `repos` and `repo_aliases`; `sync` detects renames/transfers by `repo.ID` and atomically migrates history across all tables; `/{owner}/{repo}` redirects known aliases with `301 Moved Permanently` when canonical repo is visible.
-- **Native MCP server (`#97`):** `gghstats mcp` (`--mode ro|rw`, `--transport stdio|sse|http`, `--addr`, `--token`, `--db`) and optional `/mcp` Streamable HTTP endpoint in `gghstats serve` (`--mcp`, `--mcp-mode`, `--mcp-token` / `GGHSTATS_MCP*`).
+- **Stable repository identity (`#86`):** `migrateV9` adds nullable unique `github_id` on `repos` and `repo_aliases`; `sync` detects renames/transfers by `repo.ID` and atomically migrates history across all tables; `/{owner}/{repo}` redirects known aliases with `301 Moved Permanently` when canonical repo is visible. *(Shipped incomplete in this tag — see Unreleased / `#174`.)*
+- **Native MCP server (`#97`):** `gghstats mcp` (`--mode ro|rw`, `--transport stdio|sse|http`, `--addr`, `--token`, `--db`) and optional `/mcp` Streamable HTTP endpoint in `gghstats serve` (`--mcp`, `--mcp-mode`, `--mcp-token` / `GGHSTATS_MCP*`). *(Auth/visibility/middleware hardened in Unreleased / `#169`.)*
 
 ### Changed
 

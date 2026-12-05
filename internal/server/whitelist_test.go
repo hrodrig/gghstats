@@ -150,9 +150,9 @@ func TestWhitelistMiddlewareXForwardedFor(t *testing.T) {
 	}), MiddlewareSkip{})
 
 	req := httptest.NewRequest("GET", "/", nil)
-	// Proxies append: forged leftmost must not win; client is right of forged,
-	// left of the trusted hop (192.168.1.50).
-	req.Header.Set("X-Forwarded-For", "203.0.113.9, 10.5.5.5, 192.168.1.50")
+	// Rightmost hop is the client the trusted peer observed. Forged leftmost
+	// must not win; a trusted rightmost hop falls back to peer (#170).
+	req.Header.Set("X-Forwarded-For", "203.0.113.9, 10.5.5.5")
 	req.RemoteAddr = "192.168.1.1:12345"
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)

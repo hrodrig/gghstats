@@ -108,6 +108,9 @@ type Config struct {
 	// CSPMode: "" or "report-only" (default) sends Content-Security-Policy-Report-Only;
 	// "enforce" sends Content-Security-Policy when HeadHTML is empty.
 	CSPMode string
+	// MCPHandler, when non-nil, is mounted at /mcp inside the middleware chain
+	// (whitelist + rate limit) so the MCP endpoint cannot bypass those controls.
+	MCPHandler http.Handler
 }
 
 func withCacheControl(directive string, next http.Handler) http.Handler {
@@ -148,6 +151,10 @@ func New(cfg Config) http.Handler {
 	}
 	if len(cfg.ReverseProxyRules) > 0 {
 		mountReverseProxyRoutes(mux, cfg.ReverseProxyRules)
+	}
+	if cfg.MCPHandler != nil {
+		mux.Handle("/mcp", cfg.MCPHandler)
+		mux.Handle("/mcp/", cfg.MCPHandler)
 	}
 	return finalizeHandler(cfg, mux)
 }

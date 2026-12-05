@@ -293,6 +293,15 @@ func runServe(args []string) error {
 
 	cssAbs, cssQuery := resolveCSSPath()
 
+	reverseProxyRules, err := server.ParseReverseProxyRules(cfg.ReverseProxyRules)
+	if err != nil {
+		return fmt.Errorf("reverse proxy rules: %w", err)
+	}
+	mcpHandler, err := prepareMCPHandler(cfg, db)
+	if err != nil {
+		return err
+	}
+
 	// Start HTTP server
 	handler := server.New(server.Config{
 		Store:               db,
@@ -321,10 +330,11 @@ func runServe(args []string) error {
 		TrustedProxies:      trusted,
 		Whitelist:           whitelist,
 		HeadHTML:            template.HTML(cfg.HeadHTML),
-		ReverseProxyRules:   server.ParseReverseProxyRules(cfg.ReverseProxyRules),
+		ReverseProxyRules:   reverseProxyRules,
 		APIOnly:             cfg.APIOnly,
 		CORSOrigins:         corsOrigins,
 		CSPMode:             cfg.CSPMode,
+		MCPHandler:          mcpHandler,
 		Settings: server.SettingsSnapshot{
 			RuntimeMode:              map[bool]string{true: "Demo", false: "Production"}[cfg.Demo],
 			Host:                     cfg.Host,
@@ -347,7 +357,7 @@ func runServe(args []string) error {
 			CORSConfigured:           len(corsOrigins) > 0,
 			CSPEnforced:              strings.EqualFold(strings.TrimSpace(cfg.CSPMode), "enforce") && strings.TrimSpace(cfg.HeadHTML) == "",
 			CustomCSSConfigured:      cssAbs != "",
-			ReverseProxyConfigured:   len(server.ParseReverseProxyRules(cfg.ReverseProxyRules)) > 0,
+			ReverseProxyConfigured:   len(reverseProxyRules) > 0,
 			AlertsConfigured:         len(alertSenders) > 0 && len(alertRules) > 0,
 			APIOnly:                  cfg.APIOnly,
 			CompactNumbers:           editableSettings.CompactNumbers,
@@ -357,11 +367,6 @@ func runServe(args []string) error {
 	})
 
 	startCollector(cfg)
-
-	handler, err = wrapMCPHandler(cfg, db, handler)
-	if err != nil {
-		return err
-	}
 
 	addr := cfg.Host + ":" + cfg.Port
 	srv := &http.Server{

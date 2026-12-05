@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/hrodrig/gghstats/internal/store"
@@ -27,6 +28,15 @@ func TestIsLoopbackAddr(t *testing.T) {
 		if got := isLoopbackAddr(tc.addr); got != tc.want {
 			t.Errorf("isLoopbackAddr(%q) = %v, want %v", tc.addr, got, tc.want)
 		}
+	}
+}
+
+func TestMCPTokenConfigured(t *testing.T) {
+	if mcpTokenConfigured("") || mcpTokenConfigured("   ") {
+		t.Fatal("empty/whitespace token must be unset")
+	}
+	if !mcpTokenConfigured("secret") {
+		t.Fatal("non-empty token must be set")
 	}
 }
 
@@ -52,6 +62,27 @@ func TestBearerAuthMiddleware(t *testing.T) {
 	}
 }
 
+func TestPrepareMCPHandlerRequiresTokenOffLoopback(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "gghstats.db")
+	st, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	if _, err := prepareMCPHandler(serveConfig{MCPEnabled: true, MCPMode: "ro", Host: "0.0.0.0"}, st); err == nil {
+		t.Fatal("expected error for ro MCP on non-loopback without token")
+	}
+	h, err := prepareMCPHandler(serveConfig{MCPEnabled: true, MCPMode: "ro", Host: "127.0.0.1"}, st)
+	if err != nil || h == nil {
+		t.Fatalf("loopback without token should work: handler=%v err=%v", h, err)
+	}
+	h, err = prepareMCPHandler(serveConfig{MCPEnabled: true, MCPMode: "ro", Host: "0.0.0.0", MCPToken: "t"}, st)
+	if err != nil || h == nil {
+		t.Fatalf("non-loopback with token should work: err=%v", err)
+	}
+}
+
 func TestMCPServerModesAndReadOnlyStore(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "gghstats.db")
 	rwStore, err := store.Open(dbPath)
@@ -69,7 +100,8 @@ func TestMCPServerModesAndReadOnlyStore(t *testing.T) {
 	}
 	defer roStore.Close()
 
-	roSrv := newMCPServer(roStore, false)
+	scope := store.ReportVisibility{}
+	roSrv := newMCPServer(roStore, false, scope)
 	if roSrv.GetTool("list_tracked_repos") == nil {
 		t.Fatal("expected list_tracked_repos in RO mode")
 	}
@@ -77,7 +109,7 @@ func TestMCPServerModesAndReadOnlyStore(t *testing.T) {
 		t.Fatal("did not expect add_featured_repo in RO mode")
 	}
 
-	rwSrv := newMCPServer(roStore, true)
+	rwSrv := newMCPServer(roStore, true, scope)
 	if rwSrv.GetTool("add_featured_repo") == nil {
 		t.Fatal("expected add_featured_repo in RW mode")
 	}
@@ -86,6 +118,48 @@ func TestMCPServerModesAndReadOnlyStore(t *testing.T) {
 	}
 	if rwSrv.GetTool("add_tracked_repo") == nil {
 		t.Fatal("expected add_tracked_repo in RW mode")
+	}
+}
+
+func TestMCPToolsRespectReportVisibility(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "gghstats.db")
+	st, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	if err := st.UpsertRepoWithVisibility("acme/public", "", 1, 0, 0, 0, 0, false, false, "", store.VisibilityPublic); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertRepoWithVisibility("acme/private", "", 1, 0, 0, 0, 0, false, false, "", store.VisibilityPrivate); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertRepoWithVisibility("acme/excluded", "", 1, 0, 0, 0, 0, false, false, "", store.VisibilityPublic); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := st.SetRepoReportPolicy("acme/excluded", store.ReportExclude); err != nil || !ok {
+		t.Fatalf("SetRepoReportPolicy: ok=%v err=%v", ok, err)
+	}
+
+	srv := newMCPServer(st, false, store.ReportVisibility{})
+	payload, _ := json.Marshal(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      1,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name":      "list_tracked_repos",
+			"arguments": map[string]any{},
+		},
+	})
+	resp := srv.HandleMessage(context.Background(), payload)
+	raw, _ := json.Marshal(resp)
+	body := string(raw)
+	if !strings.Contains(body, "acme/public") {
+		t.Fatalf("expected public repo in MCP output: %s", body)
+	}
+	if strings.Contains(body, "acme/private") || strings.Contains(body, "acme/excluded") {
+		t.Fatalf("MCP leaked non-reportable repos: %s", body)
 	}
 }
 
@@ -101,7 +175,7 @@ func TestMCPToolsEndToEndAndWrapHandler(t *testing.T) {
 		t.Fatalf("UpsertRepo: %v", err)
 	}
 
-	srv := newMCPServer(st, true)
+	srv := newMCPServer(st, true, store.ReportVisibility{})
 	ctx := context.Background()
 
 	callTool := func(name string, args map[string]any) {
@@ -130,7 +204,6 @@ func TestMCPToolsEndToEndAndWrapHandler(t *testing.T) {
 	callTool("remove_featured_repo", map[string]any{"repo": "owner/repo"})
 	callTool("add_tracked_repo", map[string]any{"repo": "owner/other", "description": "other"})
 
-	// Test wrapMCPHandler
 	base := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusTeapot)
 	})
@@ -156,6 +229,6 @@ func TestMCPToolsEndToEndAndWrapHandler(t *testing.T) {
 		t.Fatal("expected error for invalid mcp-mode")
 	}
 	if _, err := wrapMCPHandler(serveConfig{MCPEnabled: true, MCPMode: "rw", Host: "0.0.0.0"}, st, base); err == nil {
-		t.Fatal("expected error for rw on non-loopback without token")
+		t.Fatal("expected error for mcp on non-loopback without token")
 	}
 }

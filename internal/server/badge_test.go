@@ -246,13 +246,17 @@ func TestPublicBaseURLForwardedProto(t *testing.T) {
 	db.UpsertRepo("a/b", "x", 1, 0, 1, 0, 0, false, false, "")
 
 	req := httptest.NewRequest("GET", "/a/b", nil)
-	req.Host = "internal:8080"
+	req.Host = "evil.example.com"
 	req.Header.Set("X-Forwarded-Proto", "https")
 	w := httptest.NewRecorder()
-	New(Config{Store: db}).ServeHTTP(w, req)
+	New(Config{Store: db, PublicURL: "https://stats.example.com"}).ServeHTTP(w, req)
 
-	if !strings.Contains(w.Body.String(), `data-base-url="https://internal:8080"`) {
-		t.Error("expected https base URL from X-Forwarded-Proto")
+	body := w.Body.String()
+	if !strings.Contains(body, `data-base-url="https://stats.example.com"`) {
+		t.Errorf("expected PublicURL base, body missing it")
+	}
+	if strings.Contains(body, "evil.example.com") {
+		t.Error("Host header must not poison absolute base URL")
 	}
 }
 

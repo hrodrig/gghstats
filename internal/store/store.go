@@ -323,11 +323,22 @@ func migrateV9(db *sql.DB) error {
 }
 
 // SetRepoGitHubID records the stable numeric GitHub repository ID for a repo.
+// If another row already owns that ID under a different name, the old row is
+// renamed onto repo (merge) so UNIQUE(github_id) cannot leave a split identity.
 func (s *Store) SetRepoGitHubID(repo string, githubID int64) error {
 	if githubID <= 0 {
 		return nil
 	}
-	_, err := s.db.Exec(`UPDATE repos SET github_id = ? WHERE name = ?`, githubID, repo)
+	existing, found, err := s.RepoNameByGitHubID(githubID)
+	if err != nil {
+		return err
+	}
+	if found && existing != repo {
+		if err := s.RenameRepo(existing, repo, githubID); err != nil {
+			return err
+		}
+	}
+	_, err = s.db.Exec(`UPDATE repos SET github_id = ? WHERE name = ?`, githubID, repo)
 	return err
 }
 
@@ -376,6 +387,8 @@ func (s *Store) RepoNameByGitHubID(githubID int64) (string, bool, error) {
 
 // RenameRepo atomically renames a tracked repository across all tables and
 // records the old name in repo_aliases so historical traffic survives renames.
+// If newName already exists (split identity), traffic is merged onto newName and
+// the old repos row is removed.
 func (s *Store) RenameRepo(oldName, newName string, githubID int64) error {
 	if oldName == "" || newName == "" || oldName == newName {
 		return nil
@@ -386,21 +399,108 @@ func (s *Store) RenameRepo(oldName, newName string, githubID int64) error {
 	}
 	defer tx.Rollback()
 
+	var destExists int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM repos WHERE name = ?`, newName).Scan(&destExists); err != nil {
+		return err
+	}
+
+	mergeTraffic := []struct{ insert, delete string }{
+		{
+			`INSERT INTO views (repo, date, count, uniques)
+			 SELECT ?, date, count, uniques FROM views WHERE repo = ?
+			 ON CONFLICT(repo, date) DO UPDATE SET
+			   count=MAX(views.count, excluded.count),
+			   uniques=MAX(views.uniques, excluded.uniques)`,
+			`DELETE FROM views WHERE repo = ?`,
+		},
+		{
+			`INSERT INTO clones (repo, date, count, uniques)
+			 SELECT ?, date, count, uniques FROM clones WHERE repo = ?
+			 ON CONFLICT(repo, date) DO UPDATE SET
+			   count=MAX(clones.count, excluded.count),
+			   uniques=MAX(clones.uniques, excluded.uniques)`,
+			`DELETE FROM clones WHERE repo = ?`,
+		},
+		{
+			`INSERT INTO referrers (repo, date, referrer, count, uniques)
+			 SELECT ?, date, referrer, count, uniques FROM referrers WHERE repo = ?
+			 ON CONFLICT(repo, date, referrer) DO UPDATE SET
+			   count=MAX(referrers.count, excluded.count),
+			   uniques=MAX(referrers.uniques, excluded.uniques)`,
+			`DELETE FROM referrers WHERE repo = ?`,
+		},
+		{
+			`INSERT INTO paths (repo, date, path, title, count, uniques)
+			 SELECT ?, date, path, title, count, uniques FROM paths WHERE repo = ?
+			 ON CONFLICT(repo, date, path) DO UPDATE SET
+			   title=excluded.title,
+			   count=MAX(paths.count, excluded.count),
+			   uniques=MAX(paths.uniques, excluded.uniques)`,
+			`DELETE FROM paths WHERE repo = ?`,
+		},
+		{
+			`INSERT INTO stars (repo, date, total)
+			 SELECT ?, date, total FROM stars WHERE repo = ?
+			 ON CONFLICT(repo, date) DO UPDATE SET total=MAX(stars.total, excluded.total)`,
+			`DELETE FROM stars WHERE repo = ?`,
+		},
+		{
+			`INSERT INTO traffic_metric_state (repo, metric, last_success_at, latest_observed_date, coverage_from, coverage_to, last_status, last_error)
+			 SELECT ?, metric, last_success_at, latest_observed_date, coverage_from, coverage_to, last_status, last_error
+			 FROM traffic_metric_state WHERE repo = ?
+			 ON CONFLICT(repo, metric) DO UPDATE SET
+			   last_success_at=excluded.last_success_at,
+			   latest_observed_date=excluded.latest_observed_date,
+			   coverage_from=excluded.coverage_from,
+			   coverage_to=excluded.coverage_to,
+			   last_status=excluded.last_status,
+			   last_error=excluded.last_error`,
+			`DELETE FROM traffic_metric_state WHERE repo = ?`,
+		},
+		{
+			`INSERT INTO traffic_metric_coverage (repo, metric, date, seen_at)
+			 SELECT ?, metric, date, seen_at FROM traffic_metric_coverage WHERE repo = ?
+			 ON CONFLICT(repo, metric, date) DO UPDATE SET seen_at=excluded.seen_at`,
+			`DELETE FROM traffic_metric_coverage WHERE repo = ?`,
+		},
+	}
+	for _, q := range mergeTraffic {
+		if _, err := tx.Exec(q.insert, newName, oldName); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(q.delete, oldName); err != nil {
+			return err
+		}
+	}
+
 	for _, q := range []string{
-		`UPDATE repos SET name = ? WHERE name = ?`,
-		`UPDATE views SET repo = ? WHERE repo = ?`,
-		`UPDATE clones SET repo = ? WHERE repo = ?`,
-		`UPDATE referrers SET repo = ? WHERE repo = ?`,
-		`UPDATE paths SET repo = ? WHERE repo = ?`,
-		`UPDATE stars SET repo = ? WHERE repo = ?`,
-		`UPDATE traffic_metric_state SET repo = ? WHERE repo = ?`,
-		`UPDATE pinned_repos SET name = ? WHERE name = ?`,
-		`UPDATE featured_repos SET name = ? WHERE name = ?`,
+		`INSERT OR IGNORE INTO pins (name, created_at) SELECT ?, created_at FROM pins WHERE name = ?`,
+		`DELETE FROM pins WHERE name = ?`,
+		`INSERT OR IGNORE INTO featured (name, created_at, sort, parent_full_name, upstream_full_name, upstream_description, upstream_stars, fork, meta_updated_at)
+		 SELECT ?, created_at, sort, parent_full_name, upstream_full_name, upstream_description, upstream_stars, fork, meta_updated_at FROM featured WHERE name = ?`,
+		`DELETE FROM featured WHERE name = ?`,
+		`UPDATE repo_aliases SET repo = ? WHERE repo = ?`,
 	} {
+		// alternating insert/delete pairs use (new, old) then (old); UPDATE uses (new, old)
+		if strings.HasPrefix(q, "DELETE") {
+			if _, err := tx.Exec(q, oldName); err != nil {
+				return err
+			}
+			continue
+		}
 		if _, err := tx.Exec(q, newName, oldName); err != nil {
 			return err
 		}
 	}
+
+	if destExists > 0 {
+		if _, err := tx.Exec(`DELETE FROM repos WHERE name = ?`, oldName); err != nil {
+			return err
+		}
+	} else if _, err := tx.Exec(`UPDATE repos SET name = ? WHERE name = ?`, newName, oldName); err != nil {
+		return err
+	}
+
 	if _, err := tx.Exec(
 		`INSERT INTO repo_aliases (alias, repo, github_id, created_at)
 		 VALUES (?, ?, ?, ?)

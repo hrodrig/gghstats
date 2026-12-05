@@ -28,8 +28,9 @@ func cmdMCP(args []string) error {
 	dbPath := fs.String("db", envOr("GGHSTATS_DB", defaultDBPath()), "path to SQLite database")
 	mode := fs.String("mode", envOr("GGHSTATS_MCP_MODE", "ro"), "access mode: ro (read-only) or rw (read-write)")
 	transport := fs.String("transport", envOr("GGHSTATS_MCP_TRANSPORT", "stdio"), "transport: stdio, sse, or http")
-	addr := fs.String("addr", envOr("GGHSTATS_MCP_ADDR", ":8080"), "listen address for sse/http transport")
-	token := fs.String("token", envOr("GGHSTATS_MCP_TOKEN", ""), "optional Bearer token for sse/http transport")
+	addr := fs.String("addr", envOr("GGHSTATS_MCP_ADDR", "127.0.0.1:8080"), "listen address for sse/http transport")
+	token := fs.String("token", envOr("GGHSTATS_MCP_TOKEN", ""), "Bearer token for sse/http transport (required off-loopback)")
+	reportPrivate := fs.Bool("report-private", envBool("GGHSTATS_REPORT_PRIVATE", false), "include private repos in MCP report scope")
 
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -45,8 +46,8 @@ func cmdMCP(args []string) error {
 	}
 
 	readWrite := m == "rw"
-	if readWrite && t != "stdio" && !isLoopbackAddr(*addr) && strings.TrimSpace(*token) == "" {
-		return fmt.Errorf("refusing to start rw MCP server on non-loopback address %q without --token", *addr)
+	if t != "stdio" && !isLoopbackAddr(*addr) && !mcpTokenConfigured(*token) {
+		return fmt.Errorf("refusing to start MCP server on non-loopback address %q without --token", *addr)
 	}
 
 	var (
@@ -63,12 +64,17 @@ func cmdMCP(args []string) error {
 	}
 	defer st.Close()
 
-	srv := newMCPServer(st, readWrite)
+	scope := store.ReportVisibility{IncludePrivate: *reportPrivate}
+	srv := newMCPServer(st, readWrite, scope)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
 	return serveMCPTransport(ctx, srv, t, *addr, *token)
+}
+
+func mcpTokenConfigured(token string) bool {
+	return strings.TrimSpace(token) != ""
 }
 
 func serveMCPTransport(ctx context.Context, srv *server.MCPServer, transport, addr, token string) error {
@@ -99,19 +105,19 @@ func isLoopbackAddr(addr string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-func newMCPHTTPHandler(st *store.Store, readWrite bool, token string) http.Handler {
-	srv := newMCPServer(st, readWrite)
+func newMCPHTTPHandler(st *store.Store, readWrite bool, token string, scope store.ReportVisibility) http.Handler {
+	srv := newMCPServer(st, readWrite, scope)
 	var h http.Handler = server.NewStreamableHTTPServer(srv)
-	if strings.TrimSpace(token) != "" {
-		h = bearerAuthMiddleware(token, h)
+	if mcpTokenConfigured(token) {
+		h = bearerAuthMiddleware(strings.TrimSpace(token), h)
 	}
 	return h
 }
 
 func serveMCPHTTP(ctx context.Context, addr, token string, handler http.Handler) error {
 	h := handler
-	if token != "" {
-		h = bearerAuthMiddleware(token, handler)
+	if mcpTokenConfigured(token) {
+		h = bearerAuthMiddleware(strings.TrimSpace(token), handler)
 	}
 	httpServer := &http.Server{
 		Addr:              addr,
@@ -149,26 +155,38 @@ func bearerAuthMiddleware(token string, next http.Handler) http.Handler {
 	})
 }
 
-func newMCPServer(st *store.Store, readWrite bool) *server.MCPServer {
+func newMCPServer(st *store.Store, readWrite bool, scope store.ReportVisibility) *server.MCPServer {
 	srv := server.NewMCPServer(
 		"gghstats",
 		version.Version,
 		server.WithToolCapabilities(false),
 	)
-	registerMCPReadOnlyTools(srv, st)
+	registerMCPReadOnlyTools(srv, st, scope)
 	if readWrite {
 		registerMCPReadWriteTools(srv, st)
 	}
 	return srv
 }
 
-func registerMCPReadOnlyTools(srv *server.MCPServer, st *store.Store) {
+func mcpRequireReportRepo(st *store.Store, scope store.ReportVisibility, repo string) (*store.RepoSummary, error) {
+	summary, err := st.ReportRepoByName(scope, repo)
+	if err != nil {
+		return nil, err
+	}
+	if summary == nil {
+		return nil, fmt.Errorf("repository %q not found", repo)
+	}
+	return summary, nil
+}
+
+func registerMCPReadOnlyTools(srv *server.MCPServer, st *store.Store, scope store.ReportVisibility) {
 	srv.AddTool(
 		mcp.NewTool("list_tracked_repos",
-			mcp.WithDescription("List all tracked repositories with aggregated traffic totals."),
+			mcp.WithDescription("List report-visible tracked repositories with aggregated traffic totals."),
+			mcp.WithReadOnlyHintAnnotation(true),
 		),
 		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			repos, err := st.ListRepos("total_views", "desc")
+			repos, err := st.ListReportRepos(scope, "total_views", "desc")
 			if err != nil {
 				return mcp.NewToolResultError(err.Error()), nil
 			}
@@ -178,46 +196,46 @@ func registerMCPReadOnlyTools(srv *server.MCPServer, st *store.Store) {
 
 	srv.AddTool(
 		mcp.NewTool("get_repo_summary",
-			mcp.WithDescription("Fetch aggregated historical totals and date extent for a tracked repository."),
+			mcp.WithDescription("Fetch aggregated historical totals and date extent for a report-visible repository."),
 			mcp.WithString("repo", mcp.Required(), mcp.Description("Repository in owner/name format.")),
+			mcp.WithReadOnlyHintAnnotation(true),
 		),
 		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			repo, err := req.RequireString("repo")
 			if err != nil {
 				return mcp.NewToolResultError(err.Error()), nil
 			}
-			repos, err := st.ListRepos("name", "asc")
+			summary, err := mcpRequireReportRepo(st, scope, repo)
 			if err != nil {
 				return mcp.NewToolResultError(err.Error()), nil
 			}
-			for _, r := range repos {
-				if r.Name == repo {
-					minDate, maxDate, hasExtent, err := st.TrafficDateExtentForRepo(repo)
-					if err != nil {
-						return mcp.NewToolResultError(err.Error()), nil
-					}
-					return jsonToolResult(map[string]any{
-						"summary":    r,
-						"has_extent": hasExtent,
-						"min_date":   minDate,
-						"max_date":   maxDate,
-					})
-				}
+			minDate, maxDate, hasExtent, err := st.TrafficDateExtentForRepo(repo)
+			if err != nil {
+				return mcp.NewToolResultError(err.Error()), nil
 			}
-			return mcp.NewToolResultError(fmt.Sprintf("repository %q not found", repo)), nil
+			return jsonToolResult(map[string]any{
+				"summary":    summary,
+				"has_extent": hasExtent,
+				"min_date":   minDate,
+				"max_date":   maxDate,
+			})
 		},
 	)
 
 	srv.AddTool(
 		mcp.NewTool("get_traffic_timeseries",
-			mcp.WithDescription("Retrieve daily views and clones time series for a repository."),
+			mcp.WithDescription("Retrieve daily views and clones time series for a report-visible repository."),
 			mcp.WithString("repo", mcp.Required(), mcp.Description("Repository in owner/name format.")),
 			mcp.WithString("start_date", mcp.Description("Start date (YYYY-MM-DD), defaults to 30 days ago.")),
 			mcp.WithString("end_date", mcp.Description("End date (YYYY-MM-DD), defaults to today.")),
+			mcp.WithReadOnlyHintAnnotation(true),
 		),
 		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			repo, err := req.RequireString("repo")
 			if err != nil {
+				return mcp.NewToolResultError(err.Error()), nil
+			}
+			if _, err := mcpRequireReportRepo(st, scope, repo); err != nil {
 				return mcp.NewToolResultError(err.Error()), nil
 			}
 			from, to := defaultDateRange(req.GetString("start_date", ""), req.GetString("end_date", ""))
@@ -241,14 +259,18 @@ func registerMCPReadOnlyTools(srv *server.MCPServer, st *store.Store) {
 
 	srv.AddTool(
 		mcp.NewTool("get_top_referrers",
-			mcp.WithDescription("Retrieve historical referrer domains and view counts for a repository."),
+			mcp.WithDescription("Retrieve historical referrer domains and view counts for a report-visible repository."),
 			mcp.WithString("repo", mcp.Required(), mcp.Description("Repository in owner/name format.")),
 			mcp.WithString("start_date", mcp.Description("Start date (YYYY-MM-DD), defaults to 30 days ago.")),
 			mcp.WithString("end_date", mcp.Description("End date (YYYY-MM-DD), defaults to today.")),
+			mcp.WithReadOnlyHintAnnotation(true),
 		),
 		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			repo, err := req.RequireString("repo")
 			if err != nil {
+				return mcp.NewToolResultError(err.Error()), nil
+			}
+			if _, err := mcpRequireReportRepo(st, scope, repo); err != nil {
 				return mcp.NewToolResultError(err.Error()), nil
 			}
 			from, to := defaultDateRange(req.GetString("start_date", ""), req.GetString("end_date", ""))
@@ -267,14 +289,25 @@ func registerMCPReadOnlyTools(srv *server.MCPServer, st *store.Store) {
 
 	srv.AddTool(
 		mcp.NewTool("list_featured_repos",
-			mcp.WithDescription("List all featured showcase repositories."),
+			mcp.WithDescription("List featured showcase repositories that are report-visible."),
+			mcp.WithReadOnlyHintAnnotation(true),
 		),
 		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			featured, err := st.ListFeatured()
 			if err != nil {
 				return mcp.NewToolResultError(err.Error()), nil
 			}
-			return jsonToolResult(featured)
+			out := featured[:0]
+			for _, f := range featured {
+				ok, err := st.ReportRepoByName(scope, f.Name)
+				if err != nil {
+					return mcp.NewToolResultError(err.Error()), nil
+				}
+				if ok != nil {
+					out = append(out, f)
+				}
+			}
+			return jsonToolResult(out)
 		},
 	)
 }
@@ -335,18 +368,32 @@ func registerMCPReadWriteTools(srv *server.MCPServer, st *store.Store) {
 	)
 }
 
-func wrapMCPHandler(cfg serveConfig, db *store.Store, base http.Handler) (http.Handler, error) {
+// prepareMCPHandler validates MCP serve flags and returns the /mcp handler to
+// mount on the server mux (inside whitelist + rate-limit middleware).
+func prepareMCPHandler(cfg serveConfig, db *store.Store) (http.Handler, error) {
 	if !cfg.MCPEnabled {
-		return base, nil
+		return nil, nil
 	}
 	m := strings.ToLower(strings.TrimSpace(cfg.MCPMode))
 	if m != "ro" && m != "rw" {
 		return nil, fmt.Errorf("invalid --mcp-mode %q: must be ro or rw", cfg.MCPMode)
 	}
-	if m == "rw" && !isLoopbackAddr(cfg.Host) && strings.TrimSpace(cfg.MCPToken) == "" {
-		return nil, fmt.Errorf("refusing to enable rw /mcp on non-loopback host %q without --mcp-token", cfg.Host)
+	if !isLoopbackBindHost(cfg.Host) && !mcpTokenConfigured(cfg.MCPToken) {
+		return nil, fmt.Errorf("refusing to enable /mcp on non-loopback host %q without --mcp-token", cfg.Host)
 	}
-	mcpHandler := newMCPHTTPHandler(db, m == "rw", cfg.MCPToken)
+	scope := store.ReportVisibility{IncludePrivate: cfg.ReportPrivate}
+	return newMCPHTTPHandler(db, m == "rw", cfg.MCPToken, scope), nil
+}
+
+// wrapMCPHandler is kept for unit tests that exercise routing without server.New.
+func wrapMCPHandler(cfg serveConfig, db *store.Store, base http.Handler) (http.Handler, error) {
+	mcpHandler, err := prepareMCPHandler(cfg, db)
+	if err != nil {
+		return nil, err
+	}
+	if mcpHandler == nil {
+		return base, nil
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/mcp/") {
 			mcpHandler.ServeHTTP(w, r)
