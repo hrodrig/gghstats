@@ -153,10 +153,19 @@ func New(cfg Config) http.Handler {
 		mountReverseProxyRoutes(mux, cfg.ReverseProxyRules)
 	}
 	if cfg.MCPHandler != nil {
-		mux.Handle("/mcp", cfg.MCPHandler)
-		mux.Handle("/mcp/", cfg.MCPHandler)
+		mountMCPRoutes(mux, cfg.MCPHandler)
 	}
 	return finalizeHandler(cfg, mux)
+}
+
+// mountMCPRoutes registers Streamable HTTP MCP under /mcp with explicit
+// methods. A methodless "/mcp" pattern conflicts with "GET /" on Go 1.22+
+// ServeMux (matches more methods but a more specific path).
+func mountMCPRoutes(mux *http.ServeMux, h http.Handler) {
+	for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodDelete, http.MethodOptions} {
+		mux.Handle(method+" /mcp", h)
+		mux.Handle(method+" /mcp/", h)
+	}
 }
 
 func mustFaviconFS() fs.FS {

@@ -296,7 +296,10 @@ func runServe(args []string) error {
 	}
 
 	trusted := server.ParseTrustedProxies(os.Getenv("GGHSTATS_TRUSTED_PROXIES"))
-	whitelist := server.NewWhitelist(server.ParseWhitelistEnv(), cfg.APIToken)
+	whitelist, err := server.NewWhitelist(server.ParseWhitelistEnv(), cfg.APIToken)
+	if err != nil {
+		return fmt.Errorf("whitelist: %w", err)
+	}
 	server.WarnTrustedProxiesIfNeeded(trusted, rateLimiter != nil, whitelist != nil)
 	corsOrigins := server.ParseCORSOrigins(cfg.CORSOrigins)
 	warnAPIOnlyOpenCORS(cfg.APIOnly, corsOrigins)
