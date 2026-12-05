@@ -1,6 +1,7 @@
 package sync
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -26,7 +27,7 @@ func TestTrackedUnionNoPins(t *testing.T) {
 	c.BaseURL = srv.URL
 	s := tempStore(t)
 
-	repos, err := resolveTracked(c, s, Options{Filter: "*,!fork"})
+	repos, err := resolveTracked(context.Background(), c, s, Options{Filter: "*,!fork"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +51,7 @@ func TestTrackedUnionAddsPin(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	repos, err := resolveTracked(c, s, Options{Filter: "*,!fork"})
+	repos, err := resolveTracked(context.Background(), c, s, Options{Filter: "*,!fork"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +76,7 @@ func TestTrackedExplicitIgnoredPins(t *testing.T) {
 	c := github.NewClient("tok")
 	c.BaseURL = "http://should-not-be-called.example"
 
-	repos, err := resolveTracked(c, s, Options{Repos: []string{"acme/a"}})
+	repos, err := resolveTracked(context.Background(), c, s, Options{Repos: []string{"acme/a"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +140,7 @@ func TestSyncFeaturedMeta(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := syncFeaturedMeta(c, s); err != nil {
+	if err := syncFeaturedMeta(context.Background(), c, s); err != nil {
 		t.Fatal(err)
 	}
 

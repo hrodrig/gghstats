@@ -35,20 +35,21 @@ type SinkSpec struct {
 	Labels        map[string]string `json:"labels,omitempty"` // loki
 
 	// SMTP (SPEC §8.5) — secrets via *_env; inline fields for tests only.
-	HostEnv     string `json:"host_env,omitempty"`
-	PortEnv     string `json:"port_env,omitempty"`
-	UserEnv     string `json:"user_env,omitempty"`
-	PasswordEnv string `json:"password_env,omitempty"`
-	FromEnv     string `json:"from_env,omitempty"`
-	ToEnv       string `json:"to_env,omitempty"`
-	Host        string `json:"host,omitempty"`
-	Port        string `json:"port,omitempty"` // string so JSON can be "587"
-	User        string `json:"user,omitempty"`
-	Password    string `json:"password,omitempty"`
-	From        string `json:"from,omitempty"`
-	To          string `json:"to,omitempty"`
-	UseTLS      bool   `json:"use_tls,omitempty"`     // implicit TLS (e.g. 465)
-	SkipVerify  bool   `json:"skip_verify,omitempty"` // insecure; tests / lab only
+	HostEnv        string `json:"host_env,omitempty"`
+	PortEnv        string `json:"port_env,omitempty"`
+	UserEnv        string `json:"user_env,omitempty"`
+	PasswordEnv    string `json:"password_env,omitempty"`
+	FromEnv        string `json:"from_env,omitempty"`
+	ToEnv          string `json:"to_env,omitempty"`
+	Host           string `json:"host,omitempty"`
+	Port           string `json:"port,omitempty"` // string so JSON can be "587"
+	User           string `json:"user,omitempty"`
+	Password       string `json:"password,omitempty"`
+	From           string `json:"from,omitempty"`
+	To             string `json:"to,omitempty"`
+	UseTLS         bool   `json:"use_tls,omitempty"`         // implicit TLS (e.g. 465)
+	SkipVerify     bool   `json:"skip_verify,omitempty"`     // insecure; tests / lab only
+	AllowPlaintext bool   `json:"allow_plaintext,omitempty"` // cleartext on 587 when STARTTLS missing (lab only)
 }
 
 // ResolvedSink is a sink ready to deliver (secrets resolved from the environment).
@@ -60,14 +61,15 @@ type ResolvedSink struct {
 	Labels  map[string]string
 
 	// SMTP
-	SMTPHost       string
-	SMTPPort       int
-	SMTPUser       string
-	SMTPPassword   string
-	SMTPFrom       string
-	SMTPTo         []string
-	SMTPUseTLS     bool
-	SMTPSkipVerify bool
+	SMTPHost           string
+	SMTPPort           int
+	SMTPUser           string
+	SMTPPassword       string
+	SMTPFrom           string
+	SMTPTo             []string
+	SMTPUseTLS         bool
+	SMTPSkipVerify     bool
+	SMTPAllowPlaintext bool
 }
 
 // ParseSinksJSON parses the GGHSTATS_ALERT_SINKS JSON array and resolves *_env fields.
@@ -202,15 +204,16 @@ func resolveSMTPSink(s SinkSpec, getenv func(string) string) (ResolvedSink, erro
 		return ResolvedSink{}, fmt.Errorf("smtp to_env or to is required")
 	}
 	return ResolvedSink{
-		Type:           TypeSMTP,
-		SMTPHost:       host,
-		SMTPPort:       port,
-		SMTPUser:       user,
-		SMTPPassword:   password,
-		SMTPFrom:       from,
-		SMTPTo:         to,
-		SMTPUseTLS:     s.UseTLS,
-		SMTPSkipVerify: s.SkipVerify,
+		Type:               TypeSMTP,
+		SMTPHost:           host,
+		SMTPPort:           port,
+		SMTPUser:           user,
+		SMTPPassword:       password,
+		SMTPFrom:           from,
+		SMTPTo:             to,
+		SMTPUseTLS:         s.UseTLS,
+		SMTPSkipVerify:     s.SkipVerify,
+		SMTPAllowPlaintext: s.AllowPlaintext,
 	}, nil
 }
 

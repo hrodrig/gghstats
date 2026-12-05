@@ -13,6 +13,11 @@ on:
     tags:
       - 'v*'
 
+# Never cancel an in-flight release: a half-published tag is worse than a queued one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release:
     permissions:
@@ -24,6 +29,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+
+      - name: Guard release tag matches VERSION on main
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          ver="$(tr -d '[:space:]' < VERSION)"
+          if [ "$tag" != "v${ver}" ]; then
+            echo "::error::tag ${tag} does not match VERSION file v${ver}"
+            exit 1
+          fi
+          # Annotated release tags must point at a commit reachable from main.
+          git fetch origin main --depth=1
+          if ! git merge-base --is-ancestor HEAD origin/main && [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
+            echo "::error::tag ${tag} is not on origin/main (refusing release from a non-main tip)"
+            exit 1
+          fi
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0

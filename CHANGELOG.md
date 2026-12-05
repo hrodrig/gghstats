@@ -7,12 +7,43 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- **MCP HTTP auth + visibility + middleware (`#169`):** require `--token` off-loopback (including `ro`); default bind `127.0.0.1:8080`; scope tools through report visibility; mount `/mcp` inside whitelist/rate-limit chain.
+- **MCP harden (`#184`):** `add_tracked_repo` preserves visibility (`RegisterRepoPreserveVisibility`); `--max-days`/`--max-rows` (+ env); SSE under `/mcp`; documented in help/man/`env.example`/SPEC.
+- **XFF trusted-hop bypass (`#170`):** rightmost hop inside `GGHSTATS_TRUSTED_PROXIES` falls back to peer IP (no leftward walk past a trusted client).
+- **Host-header SEO poisoning (`#172`):** absolute robots/sitemap/badge bases only from `GGHSTATS_PUBLIC_URL` (relative when unset).
+- **`install.sh` verifies checksums + optional cosign (`#173`):** fail-closed SHA-256 against release `checksums.txt`; cosign verify-blob when available.
+- **Settings session cookie always `Secure` (`#175`):** `X-Forwarded-Proto` honored only from trusted peers.
+- **Packaging (`#179`):** systemd `User=gghstats` + hardening; env file mode `0640` (`root:gghstats`); nfpm pre/postinst create the system user.
+- **SMTP (`#178`):** dial/TLS deadlines, context cancel, mandatory STARTTLS on submission (587).
+- **Release / supply chain (`#186`):** tag must match `VERSION` on `main`; drop residual `COSIGN_EXPERIMENTAL`; `scripts/verify.sh` checks artifact SHA-256 + optional cosign keyless bundle (same OIDC identity as `install.sh`); README documents verify path, source SPDX/CycloneDX SBOMs, image-SBOM limit (docker buildx), and pins install examples to `v1.6.10` (not yanked `v1.7.0`).
+- **`golang.org/x/net` floor (`#183`):** `go.sum` hashes for replace target; `make check-x-net-pin` fails closed when hashes or pin drift.
+
+### Fixed
+
+- **Reverse-proxy rules fail-closed (`#171`):** validate `GGHSTATS_REVERSE_PROXY_RULES` at parse time (no startup panic).
+- **Identity rename path (`#174` / `#86`):** `RenameRepo` uses live `pins`/`featured` tables and merges split identities; sync writes traffic under the post-rename name; `SetRepoGitHubID` merges on ID conflict.
+- **Invalid serve env values warn (`#176`):** bad `GGHSTATS_SYNC_*` / badge cache ints/durations log a warning and keep defaults.
+- **GitHub client (`#181`):** limit/redact error bodies; close retry response bodies; honor `Retry-After`.
+- **Restore (`#182`):** validate source DB, keep rollback copy, remove WAL/SHM sidecars after rename.
+- **`upstream_stale` (`#180`):** eligibility window is not a trailing wipe on long freezes.
+- **Staleness watermark (`#185`):** empty successful GitHub windows no longer clear `latest_observed_date`.
+- **Store/sync audit P1 (`#185`):** report-scoped fleet totals; overwrite live stars/forks/watchers (and star rebuild via `SetStar`); keep prior issues/PRs when PR listing fails; live DB dir `0700` / files `0600`; escaped SQLite `file:` DSN; iterative case-insensitive alias chains; cancelable sync `ctx`; restart-safe migrations v2–v4.
+
+### Changed
+
+- **MCP `get_top_referrers` (`#184`):** returns aggregated `{referrer, count, uniques}` rows (sorted by views, `limit` default 20 / max 100) instead of per-day rows.
+- **Audit P2 (`#187`):** CSP per-request script nonces (URL-safe, no `'unsafe-inline'`); referrer/path/view/clone upserts overwrite; `FilterFeatured` LIKE ESCAPE; collector hash without host/port; `RecordRepoAlias` rejects missing targets; workflow `concurrency:`; pinned `gocyclo` + `GOPROXY`; plan docs yanked/1.8.0 notes; OpenBSD data dir `/var/db/gghstats`; compose/`env.example` aligned.
+
 ## [1.7.0] - 2026-12-05
+
+> **YANKED** on GitHub (prerelease banner). Do not install. Use **v1.6.10** until a follow-up patch (planned **v1.7.1**) ships the Unreleased security/identity fixes above. Tag kept for history — do not recreate `v1.7.0`.
 
 ### Added
 
-- **Stable repository identity (`#86`):** `migrateV9` adds nullable unique `github_id` on `repos` and `repo_aliases`; `sync` detects renames/transfers by `repo.ID` and atomically migrates history across all tables; `/{owner}/{repo}` redirects known aliases with `301 Moved Permanently` when canonical repo is visible.
-- **Native MCP server (`#97`):** `gghstats mcp` (`--mode ro|rw`, `--transport stdio|sse|http`, `--addr`, `--token`, `--db`) and optional `/mcp` Streamable HTTP endpoint in `gghstats serve` (`--mcp`, `--mcp-mode`, `--mcp-token` / `GGHSTATS_MCP*`).
+- **Stable repository identity (`#86`):** `migrateV9` adds nullable unique `github_id` on `repos` and `repo_aliases`; `sync` detects renames/transfers by `repo.ID` and atomically migrates history across all tables; `/{owner}/{repo}` redirects known aliases with `301 Moved Permanently` when canonical repo is visible. *(Shipped incomplete in this tag — see Unreleased / `#174`.)*
+- **Native MCP server (`#97`):** `gghstats mcp` (`--mode ro|rw`, `--transport stdio|sse|http`, `--addr`, `--token`, `--db`) and optional `/mcp` Streamable HTTP endpoint in `gghstats serve` (`--mcp`, `--mcp-mode`, `--mcp-token` / `GGHSTATS_MCP*`). *(Auth/visibility/middleware hardened in Unreleased / `#169`.)*
 
 ### Changed
 
@@ -784,7 +815,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - Project naming and module path finalized as `gghstats` (binary, Docker image, `GGHSTATS_*` environment variables).
 - Toolchain and build base image aligned to Go **1.26.1**.
 
-[Unreleased]: https://github.com/hrodrig/gghstats/compare/v1.6.10...HEAD
+[Unreleased]: https://github.com/hrodrig/gghstats/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/hrodrig/gghstats/compare/v1.6.10...v1.7.0
 [1.6.10]: https://github.com/hrodrig/gghstats/compare/v1.6.9...v1.6.10
 [1.6.9]: https://github.com/hrodrig/gghstats/compare/v1.6.8...v1.6.9
 [1.6.8]: https://github.com/hrodrig/gghstats/compare/v1.6.7...v1.6.8

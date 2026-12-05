@@ -16,7 +16,7 @@
   <link rel="icon" type="image/png" sizes="512x512" href="/static/android-chrome-512x512.png?v={{.Version}}">
   <link rel="manifest" href="/static/manifest.json?v={{.Version}}">
   <title>{{.Title}} · {{call .T "layout.title_suffix"}}</title>
-  <script>
+  <script nonce="{{.CSPNonce}}">
     (() => {
       const saved = localStorage.getItem('gghstats-theme');
       if (saved === 'light' || saved === 'dark' || saved === 'midnight') {
@@ -163,8 +163,8 @@
   </div>
   {{end}}
 
-  <script>window.gghstatsI18n = {{.JSI18n}};</script>
-  <script>window.gghstatsNumberFormat = {{.JSNumberFormat}};</script>
+  <script nonce="{{.CSPNonce}}">window.gghstatsI18n = {{.JSI18n}};</script>
+  <script nonce="{{.CSPNonce}}">window.gghstatsNumberFormat = {{.JSNumberFormat}};</script>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@{{.BootstrapVersion}}/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
   <script src="/static/app.js"></script>
 </body>

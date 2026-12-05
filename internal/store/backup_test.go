@@ -85,3 +85,76 @@ func TestQuoteSQLiteLiteral(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestRestoreDBFileRejectsNonSQLite(t *testing.T) {
+	dir := t.TempDir()
+	livePath := filepath.Join(dir, "live.db")
+	badInput := filepath.Join(dir, "not-sqlite.bin")
+
+	s, err := Open(livePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpsertRepo("o/r", "marker", 1, 0, 1, 0, 0, false, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+
+	if err := os.WriteFile(badInput, []byte("definitely not a sqlite database"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := RestoreDBFile(badInput, livePath); err == nil {
+		t.Fatal("expected error for non-sqlite input")
+	}
+	after, err := Open(livePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer after.Close()
+	sum, err := after.RepoByName("o/r")
+	if err != nil || sum == nil {
+		t.Fatalf("live db should be intact: sum=%v err=%v", sum, err)
+	}
+}
+
+func TestRestoreDBFileCreatesRollbackBak(t *testing.T) {
+	dir := t.TempDir()
+	livePath := filepath.Join(dir, "live.db")
+	bakPath := filepath.Join(dir, "snapshot.db")
+
+	s, err := Open(livePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpsertRepo("o/live", "before", 1, 0, 1, 0, 0, false, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.BackupTo(bakPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpsertRepo("o/live", "after", 2, 0, 2, 0, 0, false, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+
+	if err := RestoreDBFile(bakPath, livePath); err != nil {
+		t.Fatalf("RestoreDBFile: %v", err)
+	}
+	rollback := livePath + ".bak"
+	st, err := os.Stat(rollback)
+	if err != nil {
+		t.Fatalf("rollback copy missing: %v", err)
+	}
+	if st.Size() == 0 {
+		t.Fatal("rollback copy is empty")
+	}
+	restored, err := Open(livePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restored.Close()
+	sum, err := restored.RepoByName("o/live")
+	if err != nil || sum == nil || sum.Description != "before" {
+		t.Fatalf("restored=%+v err=%v", sum, err)
+	}
+}

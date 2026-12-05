@@ -166,10 +166,11 @@ func clientIP(r *http.Request, trusted *TrustedProxies) string {
 	return peer
 }
 
-// clientIPFromXForwardedFor walks X-Forwarded-For right-to-left (nearest hop
-// first), skipping addresses that belong to trusted proxies. Proxies that
-// append leave the real client left of trusted hops; taking the leftmost hop
-// would honor a client-forged prefix.
+// clientIPFromXForwardedFor returns the rightmost valid X-Forwarded-For hop
+// (what the trusted peer observed). If that hop is itself inside the trusted
+// set, the header is not attributable — a client inside the trusted CIDR could
+// forge a leftmost prefix — so return empty and let clientIP fall back to the
+// peer (#170 / W2). Do not walk further left past a trusted rightmost hop.
 func clientIPFromXForwardedFor(xff string, trusted *TrustedProxies) string {
 	hops := strings.Split(xff, ",")
 	for i := len(hops) - 1; i >= 0; i-- {
@@ -182,7 +183,7 @@ func clientIPFromXForwardedFor(xff string, trusted *TrustedProxies) string {
 			continue
 		}
 		if trusted.ContainsIP(parsed) {
-			continue
+			return ""
 		}
 		return ip
 	}

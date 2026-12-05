@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -131,6 +132,43 @@ func TestHTTPError(t *testing.T) {
 	_, err := c.Views("owner/repo")
 	if err == nil {
 		t.Fatal("expected error for 403 response")
+	}
+}
+
+func TestRedactGitHubSecrets(t *testing.T) {
+	const tok = "ghp_" + "abcdefghijklmnopqrstuvwxyz0123456789"
+	got := redactGitHubSecrets("token=" + tok + " trailing")
+	if got == "token="+tok+" trailing" {
+		t.Fatal("expected token to be redacted")
+	}
+	if got != "token=gh***_REDACTED trailing" {
+		t.Fatalf("got %q", got)
+	}
+	for _, prefix := range []string{"ghp", "gho", "ghu", "ghs", "ghr"} {
+		s := prefix + "_abc12345678901234567890"
+		if redactGitHubSecrets(s) == s {
+			t.Fatalf("prefix %s not redacted", prefix)
+		}
+	}
+}
+
+func TestHTTPErrBodyRedactsTokenInResponse(t *testing.T) {
+	const leak = "ghp_abcdefghijklmnopqrstuvwxyz0123456789"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error":"bad ` + leak + `"}`))
+	}))
+	defer srv.Close()
+
+	c := NewClient("tok")
+	c.BaseURL = srv.URL
+
+	_, err := c.Views("owner/repo")
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	if strings.Contains(err.Error(), leak) {
+		t.Fatalf("error leaked token: %v", err)
 	}
 }
 

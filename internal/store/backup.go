@@ -1,11 +1,14 @@
 package store
 
 import (
+	"database/sql"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+
+	_ "modernc.org/sqlite"
 )
 
 // chmodBackup is os.Chmod in production; tests may stub it to exercise cleanup.
@@ -59,36 +62,95 @@ func RestoreDBFile(srcPath, destPath string) error {
 	if srcAbs == destAbs {
 		return fmt.Errorf("input and db path must differ")
 	}
-	in, err := os.Open(srcAbs)
-	if err != nil {
-		return fmt.Errorf("open backup: %w", err)
+	if _, err := validateSQLiteBackupFile(srcAbs); err != nil {
+		return err
 	}
-	defer in.Close()
 
 	if err := os.MkdirAll(filepath.Dir(destAbs), 0o700); err != nil {
 		return fmt.Errorf("create db directory: %w", err)
 	}
+	if err := backupLiveDBForRestore(destAbs); err != nil {
+		return err
+	}
 
 	tmp := destAbs + ".restore-tmp"
-	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-	if err != nil {
-		return fmt.Errorf("create temp restore file: %w", err)
-	}
-	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
+	if err := copyFile(srcAbs, tmp); err != nil {
 		_ = os.Remove(tmp)
-		return fmt.Errorf("copy backup: %w", err)
+		return err
 	}
-	if err := out.Close(); err != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("close temp restore file: %w", err)
-	}
-	// Best-effort remove WAL/SHM sidecars for the destination before replace.
-	_ = os.Remove(destAbs + "-wal")
-	_ = os.Remove(destAbs + "-shm")
 	if err := os.Rename(tmp, destAbs); err != nil {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("replace database: %w", err)
+	}
+	_ = os.Remove(destAbs + "-wal")
+	_ = os.Remove(destAbs + "-shm")
+	return nil
+}
+
+func validateSQLiteBackupFile(absPath string) (int, error) {
+	db, err := sql.Open("sqlite", "file:"+absPath+"?mode=ro&_pragma=query_only(ON)")
+	if err != nil {
+		return 0, fmt.Errorf("open backup: %w", err)
+	}
+	defer db.Close()
+	if err := sqliteQuickCheck(db); err != nil {
+		return 0, err
+	}
+	var userVersion int
+	if err := db.QueryRow("PRAGMA user_version").Scan(&userVersion); err != nil {
+		return 0, fmt.Errorf("read backup user_version: %w", err)
+	}
+	return userVersion, nil
+}
+
+func sqliteQuickCheck(db *sql.DB) error {
+	rows, err := db.Query("PRAGMA quick_check")
+	if err != nil {
+		return fmt.Errorf("sqlite quick_check: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var status string
+		if err := rows.Scan(&status); err != nil {
+			return fmt.Errorf("sqlite quick_check: %w", err)
+		}
+		if status != "ok" {
+			return fmt.Errorf("sqlite quick_check: %s", status)
+		}
+	}
+	return rows.Err()
+}
+
+func backupLiveDBForRestore(destAbs string) error {
+	if _, err := os.Stat(destAbs); err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("stat live database: %w", err)
+	}
+	bak := destAbs + ".bak"
+	if err := copyFile(destAbs, bak); err != nil {
+		return fmt.Errorf("backup live database: %w", err)
+	}
+	return nil
+}
+
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return fmt.Errorf("open %s: %w", src, err)
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return fmt.Errorf("create %s: %w", dst, err)
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return fmt.Errorf("copy %s: %w", dst, err)
+	}
+	if err := out.Close(); err != nil {
+		return fmt.Errorf("close %s: %w", dst, err)
 	}
 	return nil
 }

@@ -62,8 +62,6 @@ checksum:
 # container images pushed to ghcr.io.
 signs:
   - cmd: cosign
-    env:
-      - COSIGN_EXPERIMENTAL=1
     signature: "${artifact}.sigstore.json"
     args:
       - sign-blob
@@ -74,7 +72,7 @@ signs:
 
 # SBOM (Software Bill of Materials) generation via syft.
 # One SPDX + one CycloneDX document per release (source tree catalog).
-# Container image SBOM attestation deferred (docker driver limit).
+# Container image SBOM attestation deferred (docker driver limit; see dockers_v2 `sbom: false`).
 sboms:
   - id: gghstats-sbom-spdx
     artifacts: source
@@ -126,8 +124,6 @@ dockers_v2:
 # Cosign keyless signing for container manifests built by dockers_v2.
 docker_signs:
   - cmd: cosign
-    env:
-      - COSIGN_EXPERIMENTAL=1
     args:
       - sign
       - "${artifact}@${digest}"
@@ -168,6 +164,9 @@ nfpms:
     ids:
       - gghstats
     scripts:
+      # Creates the gghstats system user/group (User=gghstats in the systemd unit).
+      preinstall: contrib/deb/preinst.sh
+      postinstall: contrib/deb/postinst.sh
       preremove: contrib/deb/prerm.sh
       postremove: contrib/deb/postrm.sh
     formats:
@@ -188,16 +187,23 @@ nfpms:
       - src: contrib/gghstats.env.example
         dst: /etc/gghstats/gghstats.env
         type: config|noreplace
+        file_info:
+          mode: 0640
+          owner: root
+          group: gghstats
       # systemd unit: enable with systemctl enable --now gghstats
       - src: contrib/systemd/gghstats.service
         dst: /lib/systemd/system/gghstats.service
       # Data directory: the unit above sets WorkingDirectory=/var/lib/gghstats and
       # systemd does not create it. Without this entry the packaged service fails
       # to start ("Failed to create ... chdir"), so the dir ships with the package.
+      # Owned by gghstats (created in preinstall) so the unit can write the SQLite DB.
       - dst: /var/lib/gghstats
         type: dir
         file_info:
-          mode: 0755
+          mode: 0700
+          owner: gghstats
+          group: gghstats
 
 release:
   github:

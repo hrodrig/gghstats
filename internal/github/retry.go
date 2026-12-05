@@ -2,6 +2,7 @@ package github
 
 import (
 	"context"
+	"io"
 	"math"
 	"math/rand/v2"
 	"net/http"
@@ -16,8 +17,8 @@ import (
 // (1 = no retry). After exhausting attempts, the last response/error is
 // returned.
 //
-// On HTTP 403 (rate-limited) or 429, the client honors X-RateLimit-Reset
-// when present and the suggested wait is shorter than MaxDelay.
+// On HTTP 403 (rate-limited) or 429, the client honors X-RateLimit-Reset and
+// Retry-After when present and the suggested wait is shorter than MaxDelay.
 type RetryConfig struct {
 	MaxAttempts int           // total attempts; <=1 disables retry
 	BaseDelay   time.Duration // first backoff window
@@ -80,6 +81,9 @@ func (c *Client) doGetWithRetry(ctx context.Context, path, accept string) (*http
 		}
 
 		wait := backoffDelay(cfg, attempt, resp)
+		if resp != nil {
+			discardResponseBody(resp)
+		}
 		if cerr := sleepWithContext(ctx, wait); cerr != nil {
 			if resp != nil {
 				return resp, cerr
@@ -115,19 +119,22 @@ func shouldRetry(resp *http.Response, err error) bool {
 	return false
 }
 
+func discardResponseBody(resp *http.Response) {
+	if resp == nil || resp.Body == nil {
+		return
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+}
+
 // backoffDelay returns the wait duration before the next attempt.
 //
-// When the server hints a reset time (X-RateLimit-Reset, Unix seconds) and
-// the suggested wait is shorter than the exponential cap, the smaller value
-// wins. Otherwise it falls back to exp-backoff with full jitter.
+// When the server hints a wait (X-RateLimit-Reset or Retry-After) and the
+// suggested duration is shorter than the exponential cap, that hint wins.
+// Otherwise it falls back to exp-backoff with full jitter.
 func backoffDelay(cfg RetryConfig, attempt int, resp *http.Response) time.Duration {
-	if resp != nil {
-		if reset := parseRateLimitReset(resp.Header.Get("X-RateLimit-Reset")); !reset.IsZero() {
-			wait := time.Until(reset)
-			if wait > 0 && wait < cfg.MaxDelay {
-				return wait
-			}
-		}
+	if wait, ok := serverBackoffHint(cfg, resp); ok {
+		return wait
 	}
 	exp := float64(cfg.BaseDelay) * math.Pow(2, float64(attempt))
 	if exp > float64(cfg.MaxDelay) {
@@ -135,6 +142,51 @@ func backoffDelay(cfg RetryConfig, attempt int, resp *http.Response) time.Durati
 	}
 	// Full jitter: uniform in [0, exp).
 	return time.Duration(rand.Int64N(int64(exp)))
+}
+
+// serverBackoffHint returns the smallest positive server-suggested wait under MaxDelay.
+func serverBackoffHint(cfg RetryConfig, resp *http.Response) (time.Duration, bool) {
+	if resp == nil {
+		return 0, false
+	}
+	var best time.Duration
+	var have bool
+	if reset := parseRateLimitReset(resp.Header.Get("X-RateLimit-Reset")); !reset.IsZero() {
+		if w := time.Until(reset); w > 0 {
+			best, have = w, true
+		}
+	}
+	if ra := parseRetryAfter(resp.Header.Get("Retry-After")); ra > 0 {
+		if !have || ra < best {
+			best, have = ra, true
+		}
+	}
+	if have && best > 0 && best < cfg.MaxDelay {
+		return best, true
+	}
+	return 0, false
+}
+
+// parseRetryAfter parses Retry-After as delta-seconds or HTTP-date.
+func parseRetryAfter(v string) time.Duration {
+	if v == "" {
+		return 0
+	}
+	if sec, err := strconv.ParseInt(v, 10, 64); err == nil {
+		if sec <= 0 {
+			return 0
+		}
+		return time.Duration(sec) * time.Second
+	}
+	when, err := http.ParseTime(v)
+	if err != nil {
+		return 0
+	}
+	wait := time.Until(when)
+	if wait <= 0 {
+		return 0
+	}
+	return wait
 }
 
 // parseRateLimitReset parses an X-RateLimit-Reset header. GitHub sends a

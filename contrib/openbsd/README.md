@@ -25,9 +25,10 @@ doas install -m755 gghstats /usr/local/bin/
 doas install -m755 gghstats-serve /usr/local/bin/   # if shipped in tarball
 doas install -m555 share/openbsd/rc.d/gghstats /etc/rc.d/gghstats
 
-doas mkdir -p /etc/gghstats /var/lib/gghstats
+doas mkdir -p /etc/gghstats /var/db/gghstats
 doas cp etc/gghstats/gghstats.env.example /etc/gghstats/gghstats.env
 doas vi /etc/gghstats/gghstats.env
+# Set GGHSTATS_DB=/var/db/gghstats/gghstats.db (same layout as the FreeBSD port)
 doas chmod 600 /etc/gghstats/gghstats.env
 
 doas rcctl enable gghstats

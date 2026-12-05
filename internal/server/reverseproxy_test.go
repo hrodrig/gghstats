@@ -15,22 +15,37 @@ import (
 
 func TestParseReverseProxyRules(t *testing.T) {
 	tests := []struct {
-		name string
-		raw  string
-		want int // number of rules expected
+		name    string
+		raw     string
+		want    int
+		wantErr bool
 	}{
-		{"empty", "", 0},
-		{"invalid json", "not-json", 0},
-		{"empty array", "[]", 0},
-		{"single rule", `[{"local":"/kiko","url":"https://events.example.com"}]`, 1},
-		{"rule with headers", `[{"local":"/kiko","url":"https://events.example.com","headers":{"Host":"kiko-backend"}}]`, 1},
-		{"multiple rules", `[{"local":"/kiko","url":"https://a.com"},{"local":"/pepe","url":"https://b.com"}]`, 2},
-		{"rule with empty local", `[{"local":"","url":"https://a.com"}]`, 1}, // parsed but filtered at mount
-		{"rule with empty url", `[{"local":"/kiko","url":""}]`, 1},           // parsed but filtered at mount
+		{"empty", "", 0, false},
+		{"invalid json", "not-json", 0, true},
+		{"empty array", "[]", 0, false},
+		{"single rule", `[{"local":"/kiko","url":"https://events.example.com"}]`, 1, false},
+		{"trailing slash normalized", `[{"local":"/kiko/","url":"https://events.example.com"}]`, 1, false},
+		{"rule with headers", `[{"local":"/kiko","url":"https://events.example.com","headers":{"Host":"kiko-backend"}}]`, 1, false},
+		{"multiple rules", `[{"local":"/kiko","url":"https://a.com"},{"local":"/pepe","url":"https://b.com"}]`, 2, false},
+		{"empty local", `[{"local":"","url":"https://a.com"}]`, 0, true},
+		{"no leading slash", `[{"local":"kiko","url":"https://a.com"}]`, 0, true},
+		{"empty url", `[{"local":"/kiko","url":""}]`, 0, true},
+		{"bad url", `[{"local":"/kiko","url":"http://[::1"}]`, 0, true},
+		{"reserved prefix", `[{"local":"/api/hooks","url":"https://a.com"}]`, 0, true},
+		{"duplicate local", `[{"local":"/kiko","url":"https://a.com"},{"local":"/kiko","url":"https://b.com"}]`, 0, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := ParseReverseProxyRules(tt.raw)
+			got, err := ParseReverseProxyRules(tt.raw)
+			if tt.wantErr {
+				if err == nil {
+					t.Fatalf("expected error, got %d rules", len(got))
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
 			if len(got) != tt.want {
 				t.Errorf("got %d rules, want %d (rules: %+v)", len(got), tt.want, got)
 			}
@@ -528,30 +543,26 @@ func TestFormatLogHandlerWithAttrsAndGroupAreNoops(t *testing.T) {
 func TestMountReverseProxyRoutesSkipsEmptyLocalOrURL(t *testing.T) {
 	mux := http.NewServeMux()
 
-	// Rule with empty local should be skipped without panic.
-	mountReverseProxyRoutes(mux, []ReverseProxyRule{
-		{Local: "", URL: "https://example.com"},
-	})
-	// Rule with empty URL should be skipped without panic.
-	mountReverseProxyRoutes(mux, []ReverseProxyRule{
-		{Local: "/test", URL: ""},
-	})
-	// No routes should be registered (handler would 404).
+	// Empty rules are rejected at ParseReverseProxyRules; mount receives only
+	// validated rules. Mounting an empty slice must not register routes.
+	mountReverseProxyRoutes(mux, nil)
 	req := httptest.NewRequest("GET", "/test/foo", nil)
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, req)
 	if w.Code != http.StatusNotFound {
-		t.Errorf("expected 404 for skipped rule, got %d", w.Code)
+		t.Errorf("expected 404 for empty rules, got %d", w.Code)
 	}
 }
 
-func TestMustParseURLPanicsOnInvalid(t *testing.T) {
+func TestParseReverseProxyRulesNoPanicOnBadURL(t *testing.T) {
 	defer func() {
-		if r := recover(); r == nil {
-			t.Error("expected panic for invalid URL")
+		if r := recover(); r != nil {
+			t.Fatalf("unexpected panic: %v", r)
 		}
 	}()
-	mustParseURL("://invalid-url")
+	if _, err := ParseReverseProxyRules(`[{"local":"/kiko","url":"://invalid-url"}]`); err == nil {
+		t.Fatal("expected validation error")
+	}
 }
 
 func TestReverseProxyHandlerWithoutHeaders(t *testing.T) {

@@ -8,24 +8,31 @@ import (
 	"net/smtp"
 	"strconv"
 	"strings"
+	"time"
 )
+
+const smtpPhaseTimeout = 10 * time.Second
 
 // SMTP delivers CanonicalText as a plain-text email (SPEC §8.5).
 // Pattern matches groot internal/notifier/email.go: STARTTLS on 587, optional implicit TLS.
 type SMTP struct {
-	Host       string
-	Port       int
-	Username   string
-	Password   string
-	From       string
-	To         []string
-	UseTLS     bool // implicit TLS (e.g. port 465)
-	SkipVerify bool
+	Host           string
+	Port           int
+	Username       string
+	Password       string
+	From           string
+	To             []string
+	UseTLS         bool // implicit TLS (e.g. port 465)
+	SkipVerify     bool
+	AllowPlaintext bool // allow cleartext on port 587 when server omits STARTTLS (lab only)
 }
 
 func (s *SMTP) Type() string { return TypeSMTP }
 
-func (s *SMTP) Send(_ context.Context, p Payload) error {
+func (s *SMTP) Send(ctx context.Context, p Payload) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("smtp: %w", err)
+	}
 	if strings.TrimSpace(s.Host) == "" || strings.TrimSpace(s.From) == "" {
 		return fmt.Errorf("smtp: host and from are required")
 	}
@@ -36,30 +43,56 @@ func (s *SMTP) Send(_ context.Context, p Payload) error {
 	if port == 0 {
 		port = 587
 	}
-	msg := buildSMTPMessage(s.From, s.To, p.OneLine(), p.CanonicalText())
+	from := sanitizeSMTPHeaderField(s.From)
+	to := sanitizeSMTPRecipients(s.To)
+	if from == "" {
+		return fmt.Errorf("smtp: from is required")
+	}
+	if len(to) == 0 {
+		return fmt.Errorf("smtp: at least one recipient is required")
+	}
+	msg := buildSMTPMessage(from, to, p.OneLine(), p.CanonicalText())
 	auth := smtpAuth(s.Host, s.Username, s.Password)
 	addr := net.JoinHostPort(s.Host, strconv.Itoa(port))
 
 	switch {
 	case s.UseTLS:
-		return s.sendImplicitTLS(addr, auth, msg)
+		return s.sendImplicitTLS(ctx, addr, auth, from, to, msg)
 	case port == 587:
-		return s.sendSTARTTLS(addr, auth, msg)
+		return s.sendSTARTTLS(ctx, addr, auth, from, to, msg, port)
 	default:
-		return smtp.SendMail(addr, auth, s.From, s.To, msg)
+		return s.sendPlain(ctx, addr, auth, from, to, msg)
 	}
 }
 
+func sanitizeSMTPHeaderField(s string) string {
+	s = strings.ReplaceAll(s, "\r", "")
+	s = strings.ReplaceAll(s, "\n", " ")
+	return strings.TrimSpace(s)
+}
+
+func sanitizeSMTPRecipients(recipients []string) []string {
+	out := make([]string, 0, len(recipients))
+	for _, r := range recipients {
+		u := sanitizeSMTPHeaderField(r)
+		if u != "" {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
 func buildSMTPMessage(from string, recipients []string, subject, text string) []byte {
+	from = sanitizeSMTPHeaderField(from)
+	rcpts := sanitizeSMTPRecipients(recipients)
 	body := strings.ReplaceAll(text, "\r\n", "\n")
-	subj := strings.ReplaceAll(subject, "\n", " ")
-	subj = strings.ReplaceAll(subj, "\r", "")
-	if strings.TrimSpace(subj) == "" {
+	subj := sanitizeSMTPHeaderField(subject)
+	if subj == "" {
 		subj = "gghstats alert"
 	}
 	msg := strings.Join([]string{
 		"From: " + from,
-		"To: " + strings.Join(recipients, ", "),
+		"To: " + strings.Join(rcpts, ", "),
 		"Subject: " + subj,
 		"MIME-Version: 1.0",
 		"Content-Type: text/plain; charset=UTF-8",
@@ -84,59 +117,167 @@ func (s *SMTP) tlsConfig() *tls.Config {
 	return cfg
 }
 
-func (s *SMTP) sendImplicitTLS(addr string, auth smtp.Auth, msg []byte) error {
-	conn, err := tls.Dial("tcp", addr, s.tlsConfig())
-	if err != nil {
-		return fmt.Errorf("smtp TLS dial: %w", err)
-	}
-	client, err := smtp.NewClient(conn, s.Host)
-	if err != nil {
-		_ = conn.Close()
-		return fmt.Errorf("smtp client: %w", err)
-	}
-	defer client.Close()
-	if auth != nil {
-		if err := client.Auth(auth); err != nil {
-			return fmt.Errorf("smtp auth: %w", err)
-		}
-	}
-	return deliverSMTP(client, s.From, s.To, msg)
+type smtpPhaseConn struct {
+	ctx  context.Context
+	conn net.Conn
 }
 
-func (s *SMTP) sendSTARTTLS(addr string, auth smtp.Auth, msg []byte) error {
-	conn, err := net.Dial("tcp", addr)
-	if err != nil {
-		return fmt.Errorf("smtp dial: %w", err)
+func (c *smtpPhaseConn) Read(b []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
 	}
-	client, err := smtp.NewClient(conn, s.Host)
+	touchSMTPDeadline(c.conn)
+	return c.conn.Read(b)
+}
+
+func (c *smtpPhaseConn) Write(b []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	touchSMTPDeadline(c.conn)
+	return c.conn.Write(b)
+}
+
+func (c *smtpPhaseConn) Close() error                       { return c.conn.Close() }
+func (c *smtpPhaseConn) LocalAddr() net.Addr                { return c.conn.LocalAddr() }
+func (c *smtpPhaseConn) RemoteAddr() net.Addr               { return c.conn.RemoteAddr() }
+func (c *smtpPhaseConn) SetDeadline(t time.Time) error      { return c.conn.SetDeadline(t) }
+func (c *smtpPhaseConn) SetReadDeadline(t time.Time) error  { return c.conn.SetReadDeadline(t) }
+func (c *smtpPhaseConn) SetWriteDeadline(t time.Time) error { return c.conn.SetWriteDeadline(t) }
+
+func touchSMTPDeadline(conn net.Conn) {
+	_ = conn.SetDeadline(time.Now().Add(smtpPhaseTimeout))
+}
+
+func smtpCheckCtx(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("smtp: %w", err)
+	}
+	return nil
+}
+
+func (s *SMTP) dialTCP(ctx context.Context, addr string) (net.Conn, error) {
+	if err := smtpCheckCtx(ctx); err != nil {
+		return nil, err
+	}
+	d := &net.Dialer{Timeout: smtpPhaseTimeout}
+	conn, err := d.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return nil, fmt.Errorf("smtp dial: %w", err)
+	}
+	touchSMTPDeadline(conn)
+	return conn, nil
+}
+
+func (s *SMTP) newSMTPClient(ctx context.Context, conn net.Conn) (*smtp.Client, error) {
+	pc := &smtpPhaseConn{ctx: ctx, conn: conn}
+	client, err := smtp.NewClient(pc, s.Host)
 	if err != nil {
 		_ = conn.Close()
-		return fmt.Errorf("smtp client: %w", err)
+		return nil, fmt.Errorf("smtp client: %w", err)
+	}
+	return client, nil
+}
+
+func (s *SMTP) sendImplicitTLS(ctx context.Context, addr string, auth smtp.Auth, from string, to []string, msg []byte) error {
+	if err := smtpCheckCtx(ctx); err != nil {
+		return err
+	}
+	tcp, err := s.dialTCP(ctx, addr)
+	if err != nil {
+		return err
+	}
+	tlsConn := tls.Client(tcp, s.tlsConfig())
+	if err := tlsConn.HandshakeContext(ctx); err != nil {
+		_ = tlsConn.Close()
+		return fmt.Errorf("smtp TLS handshake: %w", err)
+	}
+	touchSMTPDeadline(tlsConn)
+	return s.runSMTPSession(ctx, tlsConn, auth, from, to, msg)
+}
+
+func (s *SMTP) sendSTARTTLS(ctx context.Context, addr string, auth smtp.Auth, from string, to []string, msg []byte, port int) error {
+	conn, err := s.dialTCP(ctx, addr)
+	if err != nil {
+		return err
+	}
+	client, err := s.newSMTPClient(ctx, conn)
+	if err != nil {
+		return err
 	}
 	defer client.Close()
-	if ok, _ := client.Extension("STARTTLS"); ok {
+	if err := smtpCheckCtx(ctx); err != nil {
+		return err
+	}
+	ok, _ := client.Extension("STARTTLS")
+	switch {
+	case ok:
 		if err := client.StartTLS(s.tlsConfig()); err != nil {
 			return fmt.Errorf("smtp STARTTLS: %w", err)
 		}
+	case !s.AllowPlaintext:
+		return fmt.Errorf("smtp: server does not support STARTTLS (refusing plaintext on port %d)", port)
 	}
-	if auth != nil {
-		if ok, _ := client.Extension("AUTH"); ok {
-			if err := client.Auth(auth); err != nil {
-				return fmt.Errorf("smtp auth: %w", err)
-			}
-		}
+	if err := s.smtpAuthenticate(ctx, client, auth); err != nil {
+		return err
 	}
-	return deliverSMTP(client, s.From, s.To, msg)
+	return deliverSMTP(ctx, client, from, to, msg)
 }
 
-func deliverSMTP(client *smtp.Client, from string, recipients []string, msg []byte) error {
+func (s *SMTP) sendPlain(ctx context.Context, addr string, auth smtp.Auth, from string, to []string, msg []byte) error {
+	conn, err := s.dialTCP(ctx, addr)
+	if err != nil {
+		return err
+	}
+	return s.runSMTPSession(ctx, conn, auth, from, to, msg)
+}
+
+func (s *SMTP) runSMTPSession(ctx context.Context, conn net.Conn, auth smtp.Auth, from string, to []string, msg []byte) error {
+	client, err := s.newSMTPClient(ctx, conn)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	if err := s.smtpAuthenticate(ctx, client, auth); err != nil {
+		return err
+	}
+	return deliverSMTP(ctx, client, from, to, msg)
+}
+
+func (s *SMTP) smtpAuthenticate(ctx context.Context, client *smtp.Client, auth smtp.Auth) error {
+	if err := smtpCheckCtx(ctx); err != nil {
+		return err
+	}
+	if auth == nil {
+		return nil
+	}
+	ok, _ := client.Extension("AUTH")
+	if !ok {
+		return nil
+	}
+	if err := client.Auth(auth); err != nil {
+		return fmt.Errorf("smtp auth: %w", err)
+	}
+	return nil
+}
+
+func deliverSMTP(ctx context.Context, client *smtp.Client, from string, recipients []string, msg []byte) error {
+	if err := smtpCheckCtx(ctx); err != nil {
+		return err
+	}
 	if err := client.Mail(from); err != nil {
 		return fmt.Errorf("smtp MAIL FROM: %w", err)
 	}
 	for _, rcpt := range recipients {
+		if err := smtpCheckCtx(ctx); err != nil {
+			return err
+		}
 		if err := client.Rcpt(rcpt); err != nil {
 			return fmt.Errorf("smtp RCPT TO %s: %w", rcpt, err)
 		}
+	}
+	if err := smtpCheckCtx(ctx); err != nil {
+		return err
 	}
 	w, err := client.Data()
 	if err != nil {
@@ -148,6 +289,9 @@ func deliverSMTP(client *smtp.Client, from string, recipients []string, msg []by
 	}
 	if err := w.Close(); err != nil {
 		return fmt.Errorf("smtp close data: %w", err)
+	}
+	if err := smtpCheckCtx(ctx); err != nil {
+		return err
 	}
 	return client.Quit()
 }

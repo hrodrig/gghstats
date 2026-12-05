@@ -226,7 +226,7 @@
   </div>
 </div>
 
-<script>
+<script nonce="{{.CSPNonce}}">
   window.gghstatsChartData = {
     repoName: {{printf "%q" .Repo.Name}},
     chartLabels: {

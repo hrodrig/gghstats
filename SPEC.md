@@ -74,7 +74,7 @@ There is **no** generic REST CRUD layer.
 
 | Mode | Behavior |
 |------|----------|
-| Default / unset | `Content-Security-Policy-Report-Only` baseline (self + unpkg/jsDelivr Chart.js/Bootstrap + Google Fonts; `'unsafe-inline'` for dashboard scripts) |
+| Default / unset | `Content-Security-Policy-Report-Only` baseline (self + unpkg/jsDelivr Chart.js/Bootstrap + Google Fonts; per-request `nonce` for inline dashboard scripts; no `'unsafe-inline'`) |
 | `GGHSTATS_CSP=enforce` | Sends enforcing `Content-Security-Policy` **only** when `GGHSTATS_HEAD_HTML` is empty; otherwise warn and stay Report-Only. **Recommended for public production** when HeadHTML is unused. |
 
 ### 2.2 Dogfood contract (API5)
@@ -279,6 +279,22 @@ Shared flags for fetch/report/export: `--repo` / `GGHSTATS_REPO`, `--token` / `G
 `gghstats report` and `gghstats export` are report-scoped using
 `GGHSTATS_REPORT_PRIVATE` (default false); they do not reveal excluded or
 inherited private/unknown repositories.
+
+### 5.1 MCP (Model Context Protocol)
+
+`gghstats mcp` runs an MCP server over the local SQLite database; `gghstats serve --mcp`
+(`GGHSTATS_MCP=true`) mounts the Streamable HTTP transport at `/mcp`.
+
+| Topic | Contract |
+|-------|----------|
+| Transports (`gghstats mcp --transport`) | `stdio` (default); `http` = Streamable HTTP at `/mcp`; `sse` = `GET /mcp/sse` + `POST /mcp/message` only (root `/sse` and `/message` are **not** routed) |
+| Mode (`--mode` / `GGHSTATS_MCP_MODE`) | `ro` (default; SQLite opened read-only) or `rw` (adds `add_featured_repo`, `remove_featured_repo`, `add_tracked_repo`) |
+| Auth | Optional Bearer token (`--token` / `GGHSTATS_MCP_TOKEN`); **required** for `sse`/`http` on a non-loopback address |
+| Visibility | Read tools follow report visibility (`GGHSTATS_REPORT_PRIVATE`, report policy); non-reportable repos are indistinguishable from not found |
+| Read tools | `list_tracked_repos`, `get_repo_summary`, `get_traffic_timeseries`, `get_top_referrers`, `list_featured_repos` |
+| `add_tracked_repo` | Inserts a minimal row with `github_visibility=unknown` when new; for an existing repo it only refreshes a non-empty description and **never** changes `github_visibility`, `hidden`, report policy, or traffic metadata |
+| Bounds | `--max-days` / `GGHSTATS_MCP_MAX_DAYS` (default 366): date windows (inclusive) larger than this are rejected. `--max-rows` / `GGHSTATS_MCP_MAX_ROWS` (default 5000): tool results with more rows are rejected; repo lists are truncated. Dates must be `YYYY-MM-DD`, `start_date` ≤ `end_date`; `start_date` defaults to 30 days before `end_date` |
+| `get_top_referrers` | Aggregates referrers over the window and returns the top `limit` by views (default 20, max 100; out-of-range values are rejected) as `{referrer, count, uniques}` |
 
 ---
 

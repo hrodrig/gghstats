@@ -21,6 +21,12 @@ LDFLAGS     := -s -w \
 	-X '$(MODULE)/internal/version.Commit=$(COMMIT)' \
 	-X '$(MODULE)/internal/version.BuildDate=$(BUILDDATE)'
 
+# Force the public Go module proxy for every `go` invocation made by make (tool installs, tests, builds).
+# Plain `:=` overrides an inherited GOPROXY env var; override explicitly with `make GOPROXY=... <target>`
+# (e.g. a corporate mirror). GOSUMDB stays at its default so checksums are still verified.
+GOPROXY := https://proxy.golang.org,direct
+export GOPROXY
+
 .DEFAULT_GOAL := help
 
 LIMIT ?=
@@ -146,14 +152,26 @@ lint:
 # runs the way an auto-restoring pin did.
 check-x-net-pin:
 	@echo "Checking golang.org/x/net floor (minimum $(X_NET_MIN_VERSION))..."
-	@if ! grep -qE '^replace golang\.org/x/net => golang\.org/x/net v[0-9]' go.mod; then \
+	@replace_ver=$$(sed -nE 's/^replace golang\.org\/x\/net => golang\.org\/x\/net (v[0-9][^[:space:]]*).*/\1/p' go.mod | head -n1); \
+	if [ -z "$$replace_ver" ]; then \
 		echo "go.mod is missing the golang.org/x/net replace directive."; \
 		echo "add it with: go mod edit -replace golang.org/x/net=golang.org/x/net@$(X_NET_MIN_VERSION)"; \
 		exit 1; \
-	fi
-	@resolved=$$(go list -m -f '{{if .Replace}}{{.Replace.Version}}{{else}}{{.Version}}{{end}}' golang.org/x/net 2>/dev/null); \
+	fi; \
+	lowest=$$(printf '%s\n%s\n' "$(X_NET_MIN_VERSION)" "$$replace_ver" | sort -V | head -n1); \
+	if [ "$$lowest" != "$(X_NET_MIN_VERSION)" ]; then \
+		echo "go.mod replace pins golang.org/x/net at $$replace_ver (< $(X_NET_MIN_VERSION))."; \
+		exit 1; \
+	fi; \
+	if ! grep -qE '^golang\.org/x/net '"$$replace_ver"'([[:space:]]|/)' go.sum; then \
+		echo "go.sum is missing hashes for golang.org/x/net $$replace_ver."; \
+		echo "run: go mod download golang.org/x/net@$$replace_ver"; \
+		exit 1; \
+	fi; \
+	resolved=$$(go list -m -f '{{if .Replace}}{{.Replace.Version}}{{else}}{{.Version}}{{end}}' golang.org/x/net 2>/dev/null) || resolved=""; \
 	if [ -z "$$resolved" ]; then \
-		echo "golang.org/x/net is not in the module graph: no dependency imports it, the floor is inert."; \
+		echo "golang.org/x/net is not currently imported by the module graph; replace $$replace_ver (>= $(X_NET_MIN_VERSION)) is still required."; \
+		echo "golang.org/x/net floor OK (replace $$replace_ver >= $(X_NET_MIN_VERSION); graph unused)"; \
 		exit 0; \
 	fi; \
 	lowest=$$(printf '%s\n%s\n' "$(X_NET_MIN_VERSION)" "$$resolved" | sort -V | head -n1); \
@@ -190,6 +208,7 @@ docker-export-amd64: docker-build-amd64
 
 # Pinned scanner / vuln tooling (avoid floating @latest / :latest in CI and local make).
 GOVULNCHECK_VERSION ?= v1.10.0
+GOCYCLO_VERSION ?= v0.6.0
 GRYPE_IMAGE ?= anchore/grype:v0.122.1
 
 # Docker path: --pull=always so the pinned Grype tag is not a stale local cache.
@@ -206,13 +225,13 @@ docker-run:
 
 tools:
 	go install golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
-	go install github.com/fzipp/gocyclo/cmd/gocyclo@latest
+	go install github.com/fzipp/gocyclo/cmd/gocyclo@$(GOCYCLO_VERSION)
 
 govulncheck:
 	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
 
 gocyclo:
-	@command -v gocyclo >/dev/null 2>&1 || go install github.com/fzipp/gocyclo/cmd/gocyclo@latest
+	@command -v gocyclo >/dev/null 2>&1 || go install github.com/fzipp/gocyclo/cmd/gocyclo@$(GOCYCLO_VERSION)
 	gocyclo -over 15 .
 
 # Dir scan: exclude local build outputs — binaries embed buildinfo (older Go) and skew stdlib CVE noise vs `go version`.

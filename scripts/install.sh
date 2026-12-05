@@ -91,10 +91,50 @@ main() {
   _tmpdir=$(mktemp -d)
   trap 'rm -rf "${_tmpdir}"' EXIT
 
-  if command -v curl >/dev/null 2>&1; then
-    curl -fsSL -o "${_tmpdir}/archive.${_ext}" "${_url}"
+  _archive="${_tmpdir}/archive.${_ext}"
+  _checksums_url="https://github.com/${REPO}/releases/download/${_tag}/checksums.txt"
+  _bundle_url="https://github.com/${REPO}/releases/download/${_tag}/checksums.txt.sigstore.json"
+
+  _download() {
+    _dest="$1"
+    _src="$2"
+    if command -v curl >/dev/null 2>&1; then
+      curl -fsSL -o "${_dest}" "${_src}"
+    else
+      wget -q -O "${_dest}" "${_src}"
+    fi
+  }
+
+  _download "${_archive}" "${_url}"
+  _download "${_tmpdir}/checksums.txt" "${_checksums_url}"
+
+  # Fail-closed integrity check against the release checksums file (#173 / W9).
+  (
+    cd "${_tmpdir}"
+    # checksums.txt lists artifact basenames; rename archive to the release name.
+    mv -f "archive.${_ext}" "${_name}.${_ext}"
+    if command -v sha256sum >/dev/null 2>&1; then
+      sha256sum -c checksums.txt --ignore-missing
+    elif command -v shasum >/dev/null 2>&1; then
+      # macOS: filter the matching line then verify.
+      grep " ${_name}.${_ext}\$" checksums.txt | shasum -a 256 -c -
+    else
+      echo "sha256sum or shasum required to verify download" >&2
+      exit 1
+    fi
+  )
+  # Restore expected archive path for extraction below.
+  mv -f "${_tmpdir}/${_name}.${_ext}" "${_archive}"
+
+  if command -v cosign >/dev/null 2>&1; then
+    _download "${_tmpdir}/checksums.txt.sigstore.json" "${_bundle_url}"
+    cosign verify-blob \
+      --bundle "${_tmpdir}/checksums.txt.sigstore.json" \
+      --certificate-identity-regexp '^https://github\.com/hrodrig/gghstats/\.github/workflows/release\.yml@refs/tags/v[0-9.]+$' \
+      --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
+      "${_tmpdir}/checksums.txt"
   else
-    wget -q -O "${_tmpdir}/archive.${_ext}" "${_url}"
+    echo "warning: cosign not found; skipped signature verification of checksums.txt" >&2
   fi
 
   if [ "$_ext" = "zip" ]; then

@@ -80,7 +80,10 @@ func publicBaseURL(r *http.Request, configured string) string {
 	if s := strings.TrimRight(strings.TrimSpace(configured), "/"); s != "" {
 		return s
 	}
-	return requestScheme(r) + "://" + r.Host
+	// Never trust r.Host for absolute URLs (Host-header poisoning on cacheable
+	// SEO routes). Relative bases keep robots/sitemap/badges host-agnostic.
+	_ = r
+	return ""
 }
 
 func badgeMiddleware(cfg Config, next http.HandlerFunc) http.HandlerFunc {

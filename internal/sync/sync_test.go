@@ -1,6 +1,7 @@
 package sync
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -18,7 +19,7 @@ func TestResolveReposExplicit(t *testing.T) {
 	c := github.NewClient("tok")
 	c.BaseURL = "http://should-not-be-called.example"
 
-	repos, err := resolveRepos(c, Options{Repos: []string{"acme/a", "acme/b"}})
+	repos, err := resolveRepos(context.Background(), c, Options{Repos: []string{"acme/a", "acme/b"}})
 	if err != nil {
 		t.Fatalf("resolveRepos: %v", err)
 	}
@@ -41,7 +42,7 @@ func TestResolveReposAllUnfiltered(t *testing.T) {
 	c := github.NewClient("tok")
 	c.BaseURL = srv.URL
 
-	repos, err := resolveRepos(c, Options{Filter: "*"})
+	repos, err := resolveRepos(context.Background(), c, Options{Filter: "*"})
 	if err != nil {
 		t.Fatalf("resolveRepos: %v", err)
 	}
@@ -60,7 +61,7 @@ func TestResolveReposListReposError(t *testing.T) {
 	c := github.NewClient("tok")
 	c.BaseURL = srv.URL
 
-	_, err := resolveRepos(c, Options{Filter: "*"})
+	_, err := resolveRepos(context.Background(), c, Options{Filter: "*"})
 	if err == nil {
 		t.Fatal("expected error from ListRepos")
 	}
@@ -84,7 +85,7 @@ func TestResolveReposAppliesFilter(t *testing.T) {
 	c := github.NewClient("tok")
 	c.BaseURL = srv.URL
 
-	repos, err := resolveRepos(c, Options{Filter: "*,!fork"})
+	repos, err := resolveRepos(context.Background(), c, Options{Filter: "*,!fork"})
 	if err != nil {
 		t.Fatalf("resolveRepos: %v", err)
 	}
@@ -383,7 +384,7 @@ func TestUpsertRepoRecordClampsNegativeIssues(t *testing.T) {
 	s := tempStore(t)
 
 	repo := github.Repo{ID: 9, FullName: repoPath, OpenIssuesCount: 2}
-	if err := upsertRepoRecord(gh, s, repo, nil); err != nil {
+	if err := upsertRepoRecord(context.Background(), gh, s, repo, nil); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -404,7 +405,7 @@ func TestUpsertRepoRecordOpenPRsFailure(t *testing.T) {
 	s := tempStore(t)
 
 	repo := github.Repo{ID: 9, FullName: repoPath, OpenIssuesCount: 4, StargazersCount: 1}
-	if err := upsertRepoRecord(gh, s, repo, nil); err != nil {
+	if err := upsertRepoRecord(context.Background(), gh, s, repo, nil); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -429,7 +430,7 @@ func TestSyncRepoTrafficPartialFailure(t *testing.T) {
 	gh := github.NewClient("tok")
 	gh.BaseURL = srv.URL
 	s := tempStore(t)
-	syncRepoTraffic(gh, s, repoPath, nil)
+	syncRepoTraffic(context.Background(), gh, s, repoPath, nil)
 
 	rows, err := s.ClonesByRange(repoPath, "2026-03-20", "2026-03-20")
 	if err != nil {
@@ -461,7 +462,7 @@ func TestSyncRepoSnapshotsStoresReferrersAndPaths(t *testing.T) {
 	if err := s.UpsertRepo(repoPath, "", 0, 0, 0, 0, 0, false, false, ""); err != nil {
 		t.Fatal(err)
 	}
-	syncRepoSnapshots(gh, s, repoPath, today, nil)
+	syncRepoSnapshots(context.Background(), gh, s, repoPath, today, nil)
 
 	refs, err := s.ReferrersByRange(repoPath, today, today)
 	if err != nil {
@@ -487,7 +488,7 @@ func TestSyncRepoStarsWithoutHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	repo := github.Repo{FullName: repoPath, StargazersCount: 42}
-	syncRepoStars(github.NewClient("tok"), s, repo, repoPath, today, false, nil)
+	syncRepoStars(context.Background(), github.NewClient("tok"), s, repo, repoPath, today, false, nil)
 
 	rows, err := s.StarsByRepo(repoPath)
 	if err != nil {
@@ -513,7 +514,7 @@ func TestStoreStarHistoryEmpty(t *testing.T) {
 func TestEnsureRepoMetadataSkipsFetchWhenPresent(t *testing.T) {
 	gh := github.NewClient("tok")
 	gh.BaseURL = "http://should-not-be-called.example"
-	got, err := ensureRepoMetadata(gh, github.Repo{ID: 1, FullName: "o/r"}, nil)
+	got, err := ensureRepoMetadata(context.Background(), gh, github.Repo{ID: 1, FullName: "o/r"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -531,4 +532,45 @@ func tempStore(t *testing.T) *store.Store {
 	}
 	t.Cleanup(func() { s.Close() })
 	return s
+}
+
+func TestUpsertRepoRecordKeepsCountsWhenPRListFails(t *testing.T) {
+	repoPath := "owner/repo"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "nope", http.StatusBadGateway)
+	}))
+	defer srv.Close()
+
+	gh := github.NewClient("tok")
+	gh.BaseURL = srv.URL
+	gh.SetRetry(github.RetryConfig{})
+	s := tempStore(t)
+	if err := s.UpsertRepo(repoPath, "", 0, 0, 0, 3, 2, false, false, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	repo := github.Repo{ID: 9, FullName: repoPath, OpenIssuesCount: 9}
+	if err := upsertRepoRecord(context.Background(), gh, s, repo, nil); err != nil {
+		t.Fatal(err)
+	}
+	issues, prs, found, err := s.RepoIssuePRCounts(repoPath)
+	if err != nil || !found || issues != 3 || prs != 2 {
+		t.Fatalf("issues=%d prs=%d found=%v err=%v, want previous 3/2", issues, prs, found, err)
+	}
+}
+
+func TestRunContextCanceled(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("no request expected, got %s", r.URL.Path)
+	}))
+	defer srv.Close()
+	gh := github.NewClient("tok")
+	gh.BaseURL = srv.URL
+	s := tempStore(t)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := RunContext(ctx, gh, s, Options{Filter: "*"}, nil); err == nil {
+		t.Fatal("want error for canceled context")
+	}
 }
