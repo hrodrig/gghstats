@@ -40,8 +40,8 @@ func TestVersionedMigrations(t *testing.T) {
 	if err := s.DB().QueryRow("PRAGMA user_version").Scan(&ver); err != nil {
 		t.Fatal(err)
 	}
-	if ver != 8 {
-		t.Errorf("user_version = %d, want 8", ver)
+	if ver != 9 {
+		t.Errorf("user_version = %d, want 9", ver)
 	}
 
 	// repos table should exist
@@ -178,7 +178,7 @@ func TestMigrateV8ResumesAfterPartialColumnAddition(t *testing.T) {
 		t.Fatalf("report_policy query err=%v", err)
 	}
 	var version int
-	if err := s.DB().QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != 8 {
+	if err := s.DB().QueryRow(`PRAGMA user_version`).Scan(&version); err != nil || version != 9 {
 		t.Fatalf("version=%d err=%v", version, err)
 	}
 }

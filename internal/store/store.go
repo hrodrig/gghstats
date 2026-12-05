@@ -358,6 +358,60 @@ func (s *Store) ResolveRepoAlias(name string) (string, bool, error) {
 	return canonical, true, nil
 }
 
+// RepoNameByGitHubID returns the stored repo name for a numeric GitHub ID.
+func (s *Store) RepoNameByGitHubID(githubID int64) (string, bool, error) {
+	if githubID <= 0 {
+		return "", false, nil
+	}
+	var name string
+	err := s.db.QueryRow(`SELECT name FROM repos WHERE github_id = ?`, githubID).Scan(&name)
+	if err == sql.ErrNoRows {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return name, true, nil
+}
+
+// RenameRepo atomically renames a tracked repository across all tables and
+// records the old name in repo_aliases so historical traffic survives renames.
+func (s *Store) RenameRepo(oldName, newName string, githubID int64) error {
+	if oldName == "" || newName == "" || oldName == newName {
+		return nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	for _, q := range []string{
+		`UPDATE repos SET name = ? WHERE name = ?`,
+		`UPDATE views SET repo = ? WHERE repo = ?`,
+		`UPDATE clones SET repo = ? WHERE repo = ?`,
+		`UPDATE referrers SET repo = ? WHERE repo = ?`,
+		`UPDATE paths SET repo = ? WHERE repo = ?`,
+		`UPDATE stars SET repo = ? WHERE repo = ?`,
+		`UPDATE traffic_metric_state SET repo = ? WHERE repo = ?`,
+		`UPDATE pinned_repos SET name = ? WHERE name = ?`,
+		`UPDATE featured_repos SET name = ? WHERE name = ?`,
+	} {
+		if _, err := tx.Exec(q, newName, oldName); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(
+		`INSERT INTO repo_aliases (alias, repo, github_id, created_at)
+		 VALUES (?, ?, ?, ?)
+		 ON CONFLICT(alias) DO UPDATE SET repo = excluded.repo, github_id = excluded.github_id`,
+		oldName, newName, githubID, time.Now().UTC().Format(time.RFC3339),
+	); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // --- Upsert methods ---
 
 // UpsertView inserts or replaces a single day of view data.
