@@ -19,6 +19,19 @@ function isDarkTheme() {
   return currentTheme() !== 'light';
 }
 
+function syncChartReducedMotion() {
+  if (typeof Chart === 'undefined' || !window.matchMedia) return;
+  const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const apply = () => {
+    Chart.defaults.animation = mq.matches ? false : undefined;
+  };
+  apply();
+  if (typeof mq.addEventListener === 'function') {
+    mq.addEventListener('change', apply);
+  }
+}
+syncChartReducedMotion();
+
 const mouseLinePlugin = {
   afterDraw: chart => {
     if (!chart.tooltip?._active?.length) return;
