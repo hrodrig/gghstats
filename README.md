@@ -1,6 +1,6 @@
 # gghstats
 
-[![Version](https://img.shields.io/badge/version-1.6.10-blue)](https://github.com/hrodrig/gghstats/releases)
+[![Version](https://img.shields.io/badge/version-1.7.0-blue)](https://github.com/hrodrig/gghstats/releases)
 [![Release](https://img.shields.io/github/v/release/hrodrig/gghstats)](https://github.com/hrodrig/gghstats/releases)
 [![CI](https://github.com/hrodrig/gghstats/actions/workflows/ci.yml/badge.svg)](https://github.com/hrodrig/gghstats/actions)
 [![codecov](https://codecov.io/gh/hrodrig/gghstats/graph/badge.svg)](https://codecov.io/gh/hrodrig/gghstats)
@@ -66,6 +66,7 @@ Same repository ([`hrodrig/gghstats`](https://github.com/hrodrig/gghstats)):
 - [Build](#build)
 - [Web UI assets (developers)](#web-ui-assets-developers)
 - [Usage](#usage)
+- [MCP server (`gghstats mcp` and `/mcp`)](#mcp-server-gghstats-mcp-and-mcp)
 - [Examples](#examples)
 - [Configuration](#configuration)
 - [Data directory (SQLite paths)](#data-directory-sqlite-paths)
@@ -110,19 +111,19 @@ Same repository ([`hrodrig/gghstats`](https://github.com/hrodrig/gghstats)):
 
 Niche peers that **archive GitHub traffic beyond the 14-day window**. Not a full market survey (SaaS dashboards and one-off scripts omitted). **Fine-grained comparison** below focuses on the three closest traffic-archive peers: **[ghstats](https://github.com/vladkens/ghstats)**, **[git-clone-stats](https://github.com/taylorwilsdon/git-clone-stats)**, and **gghstats**. Also in the niche: **[gh-tracker](https://github.com/rayketcham-lab/gh-tracker)** (broader GitHub metrics, React + FastAPI) and **GitHub Traffic** (14-day UI only, no self-hosted archive).
 
-All labels are a **snapshot (checked 2026-07-27)** — re-verify upstream stars, releases, and defaults before you depend on a peer.
+All labels are a **snapshot (checked 2026-12-05)** — re-verify upstream stars, releases, and defaults before you depend on a peer.
 
 #### Snapshot
 
 | | **gghstats** | [ghstats](https://github.com/vladkens/ghstats) | [git-clone-stats](https://github.com/taylorwilsdon/git-clone-stats) |
 |--|--------------|------------------------------------------------|---------------------------------------------------------------------|
 | Runtime | Go 1.27, single binary | Rust, single binary | Python (PyPI / uv) |
-| Release | **1.1.0** | ~0.9.0 (Jun 2026) | ~1.0.6 (~Aug 2025) |
-| GitHub stars (approx.) | ~5 | ~180 | ~24 |
+| Release | **1.7.0** | v0.12.1 (Nov 2026) | v1.0.6 (Aug 2025) |
+| GitHub stars (approx.) | ~8 | ~211 | ~35 |
 | Storage | SQLite | SQLite | SQLite or Firestore |
 | Container image | distroless nonroot, multi-arch | ~20 MB, non-root | ~150 MB, non-root (check upstream) |
 | License | MIT | MIT | MIT |
-| Maintenance | Very active (`0.7`→`1.0` in ~4 months) | Occasional (community PRs) | Quiet (last release ~2025) |
+| Maintenance | Very active (`0.7`→`1.7` in ~8 months) | Active (community PRs & releases) | Quiet (last release Aug 2025) |
 
 #### What each measures
 
@@ -152,6 +153,8 @@ All labels are a **snapshot (checked 2026-07-27)** — re-verify upstream stars,
 | Alerts (Slack / webhook / Loki / SMTP) | Yes | — | — |
 | Backup / restore CLI | Yes | — (volume only) | DB export/import |
 | One-shot CLI | `fetch` / `report` / `export` / `backup` | Limited | `sync` + `server` |
+| MCP server | Yes (`stdio`, `sse`, `/mcp`; `ro`/`rw`) | — | — |
+| Rename-safe history | Yes (`github_id` + `301` aliases) | — | — |
 
 #### Sync and filters
 
@@ -183,9 +186,9 @@ All labels are a **snapshot (checked 2026-07-27)** — re-verify upstream stars,
 
 #### When to choose
 
-**Choose gghstats if** you want a **1.0-stable** contract, full CLI, Prometheus, alerts, i18n, H2H/momentum, badges, and demo mode; you deploy on a VPS or behind Traefik and care about trusted proxies, rate limits, distroless images, and Cosign; you prefer **Go** (single binary, no Python/Rust toolchain on the host); you want native packaging (Homebrew, deb/rpm, BSD ports) in addition to Docker.
+**Choose gghstats if** you want a **1.0-stable** contract, full CLI, Prometheus, alerts, i18n, H2H/momentum, badges, MCP server, and demo mode; you deploy on a VPS or behind Traefik and care about trusted proxies, rate limits, distroless images, and Cosign; you prefer **Go** (single binary, no Python/Rust toolchain on the host); you want native packaging (Homebrew, deb/rpm, BSD ports) in addition to Docker.
 
-**Choose ghstats if** you want the **lightest, most popular** niche option (~180 stars, ~20 MB image); dashboard + `/api/repos` + solid filters are enough; you prefer **Rust** and a deliberately minimal setup; you do not need badges, alerts, Prometheus, i18n, or repo comparisons.
+**Choose ghstats if** you want the **lightest, most popular** niche option (~211 stars, ~20 MB image); dashboard + `/api/repos` + solid filters are enough; you prefer **Rust** and a deliberately minimal setup; you do not need badges, alerts, Prometheus, i18n, or repo comparisons.
 
 **Choose git-clone-stats if** you live in **Python / PyPI / uv** and want `pip install` plus a `sync` / `server` CLI; you care about **Firestore** or **Google App Engine**; you want **repo management in the UI** (add/remove) rather than aggressive auto-discovery; shields.io badges and a minimal HTML front end without a build step are enough; you do not need referrers/paths, H2H, Prometheus, or gghstats-level hardening.
 
@@ -505,6 +508,42 @@ hide-when-empty, and troubleshooting — lives in
 - **Standalone (`gghstats mcp`):** supports `--transport stdio|sse|http` (default `stdio`), `--mode ro|rw` (default `ro`), `--addr` (default `:8080`), `--token`, and `--db`.
 - **Embedded in `gghstats serve`:** pass `--mcp` (`GGHSTATS_MCP=true`) to mount Streamable HTTP at `/mcp` alongside the dashboard, with optional `--mcp-mode ro|rw` and `--mcp-token`.
 - **RO vs RW:** `ro` (default) opens SQLite read-only and registers `list_tracked_repos`, `get_repo_summary`, `get_traffic_timeseries`, `get_top_referrers`, and `list_featured_repos`. `rw` adds `add_featured_repo`, `remove_featured_repo`, and `add_tracked_repo` (requires `--token` / `--mcp-token` when listening on non-loopback addresses).
+
+**Connect via `stdio` (Cursor / Claude Desktop):**
+
+```json
+{
+  "mcpServers": {
+    "gghstats": {
+      "command": "gghstats",
+      "args": ["mcp", "--db", "/path/to/gghstats.db"]
+    }
+  }
+}
+```
+
+**Connect via Streamable HTTP (`/mcp` in `gghstats serve`):**
+
+```bash
+GGHSTATS_MCP=true GGHSTATS_MCP_MODE=ro GGHSTATS_MCP_TOKEN="change-me" gghstats serve
+```
+
+Remote client config (when exposed behind TLS; see **[gghstats-selfhosted](https://github.com/hrodrig/gghstats-selfhosted)** for reverse-proxy and Compose details):
+
+```json
+{
+  "mcpServers": {
+    "gghstats": {
+      "url": "https://gghstats.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer change-me"
+      }
+    }
+  }
+}
+```
+
+**Security notes:** keep `--mode ro` unless an agent needs to mutate tracked/featured repos; never expose `--mode rw` or `/mcp` on a non-loopback interface without `--token` / `GGHSTATS_MCP_TOKEN` and TLS at your reverse proxy.
 
 [Back to top](#gghstats)
 
