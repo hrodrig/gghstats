@@ -400,7 +400,13 @@ func runServe(args []string) error {
 		IdleTimeout:       120 * time.Second,
 	}
 
-	return serveHTTP(ctx, srv, cfg, cancel)
+	err = serveHTTP(ctx, srv, cfg, cancel)
+	waitCtx, waitCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer waitCancel()
+	if werr := coord.Wait(waitCtx); werr != nil {
+		slog.Warn("sync did not finish before shutdown", "error", werr)
+	}
+	return err
 }
 
 func loadEditableRuntimeSettings(cfg serveConfig, db *store.Store) (bool, *server.SettingsManager, server.EditableSettings, []string, error) {

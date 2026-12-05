@@ -267,26 +267,35 @@ func syncRepoSnapshots(ctx context.Context, gh *github.Client, db *store.Store, 
 	refs, err := gh.ReferrersCtx(ctx, name)
 	if err != nil {
 		recordSyncErr(rec, "referrers")
-		slog.Warn("referrers failed")
+		slog.Warn("referrers failed", "repo", name, "error", err)
 	} else {
 		for _, r := range refs {
-			db.UpsertReferrer(name, today, r.Referrer, r.Count, r.Uniques)
+			if err := db.UpsertReferrer(name, today, r.Referrer, r.Count, r.Uniques); err != nil {
+				recordSyncErr(rec, "referrers")
+				slog.Warn("persist referrer failed", "repo", name, "error", err)
+			}
 		}
 	}
 	paths, err := gh.PopularPathsCtx(ctx, name)
 	if err != nil {
 		recordSyncErr(rec, "paths")
-		slog.Warn("paths failed")
+		slog.Warn("paths failed", "repo", name, "error", err)
 	} else {
 		for _, p := range paths {
-			db.UpsertPath(name, today, p.Path, p.Title, p.Count, p.Uniques)
+			if err := db.UpsertPath(name, today, p.Path, p.Title, p.Count, p.Uniques); err != nil {
+				recordSyncErr(rec, "paths")
+				slog.Warn("persist path failed", "repo", name, "error", err)
+			}
 		}
 	}
 }
 
 func syncRepoStars(ctx context.Context, gh *github.Client, db *store.Store, repo github.Repo, name, today string, syncStars bool, rec ErrRecorder) {
 	if !syncStars {
-		db.SetStar(name, today, repo.StargazersCount)
+		if err := db.SetStar(name, today, repo.StargazersCount); err != nil {
+			recordSyncErr(rec, "stargazers")
+			slog.Warn("persist star count failed", "repo", name, "error", err)
+		}
 		return
 	}
 
@@ -389,7 +398,9 @@ func storeStarHistory(db *store.Store, repo string, stars []github.Star) {
 	for _, s := range sorted {
 		cumulative++
 		date := s.StarredAt.UTC().Format("2006-01-02")
-		db.SetStar(repo, date, cumulative)
+		if err := db.SetStar(repo, date, cumulative); err != nil {
+			slog.Warn("persist star history failed", "repo", repo, "error", err)
+		}
 	}
 }
 
@@ -404,7 +415,9 @@ func storeStarHistoryIncremental(db *store.Store, repo string, newStars []github
 	})
 	for i, s := range sorted {
 		date := s.StarredAt.UTC().Format("2006-01-02")
-		db.SetStar(repo, date, baseCount+i+1)
+		if err := db.SetStar(repo, date, baseCount+i+1); err != nil {
+			slog.Warn("persist star history failed", "repo", repo, "error", err)
+		}
 	}
 }
 
