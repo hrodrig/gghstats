@@ -1,6 +1,7 @@
 package sync
 
 import (
+	"context"
 	"log/slog"
 
 	"github.com/hrodrig/gghstats/internal/github"
@@ -17,8 +18,8 @@ import (
 //
 // Pinned repos carry only FullName here; metadata is fetched per-repo by
 // ensureRepoMetadata during sync.
-func resolveTracked(gh *github.Client, db *store.Store, opts Options) ([]github.Repo, error) {
-	repos, err := resolveRepos(gh, opts)
+func resolveTracked(ctx context.Context, gh *github.Client, db *store.Store, opts Options) ([]github.Repo, error) {
+	repos, err := resolveRepos(ctx, gh, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -51,13 +52,13 @@ func resolveTracked(gh *github.Client, db *store.Store, opts Options) ([]github.
 // resolved for upstream description + stars; for a plain repo the repo itself
 // is the upstream. Per-row failures are logged and skipped — they never fail
 // the sync cycle (R11).
-func syncFeaturedMeta(gh *github.Client, db *store.Store) error {
+func syncFeaturedMeta(ctx context.Context, gh *github.Client, db *store.Store) error {
 	featured, err := db.ListFeatured()
 	if err != nil {
 		return err
 	}
 	for _, f := range featured {
-		meta, err := gh.Repo(f.Name)
+		meta, err := gh.RepoCtx(ctx, f.Name)
 		if err != nil {
 			slog.Warn("featured metadata failed")
 			continue
@@ -66,7 +67,7 @@ func syncFeaturedMeta(gh *github.Client, db *store.Store) error {
 		parentName := ""
 		if meta.Parent != nil && meta.Parent.FullName != "" {
 			parentName = meta.Parent.FullName
-			up, err := gh.Repo(parentName)
+			up, err := gh.RepoCtx(ctx, parentName)
 			if err != nil {
 				slog.Warn("featured parent metadata failed")
 				upstream = meta

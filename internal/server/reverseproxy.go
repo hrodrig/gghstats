@@ -21,27 +21,79 @@ type ReverseProxyRule struct {
 	Headers map[string]string `json:"headers,omitempty"`
 }
 
+var reverseProxyReservedPrefixes = []string{"/static", "/api", "/assets", "/mcp", "/theme", "/metrics"}
+
 // ParseReverseProxyRules parses a JSON array of ReverseProxyRule from raw.
-// Returns nil when raw is empty.
-func ParseReverseProxyRules(raw string) []ReverseProxyRule {
+// Returns nil, nil when raw is empty. Invalid rules return a descriptive error
+// (fail-closed; never panic later at mount time).
+func ParseReverseProxyRules(raw string) ([]ReverseProxyRule, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return nil
+		return nil, nil
 	}
 	var rules []ReverseProxyRule
 	if err := json.Unmarshal([]byte(raw), &rules); err != nil {
-		slog.Warn("invalid GGHSTATS_REVERSE_PROXY_RULES JSON", "error", err)
-		return nil
+		return nil, fmt.Errorf("invalid JSON: %w", err)
 	}
-	return rules
+	seen := make(map[string]struct{}, len(rules))
+	for i := range rules {
+		if err := validateReverseProxyRule(&rules[i], i, seen); err != nil {
+			return nil, err
+		}
+	}
+	return rules, nil
+}
+
+func validateReverseProxyRule(rule *ReverseProxyRule, index int, seen map[string]struct{}) error {
+	local := strings.TrimSpace(rule.Local)
+	if local == "" {
+		return fmt.Errorf("rule[%d]: local path is required", index)
+	}
+	if !strings.HasPrefix(local, "/") {
+		return fmt.Errorf("rule[%d]: local path %q must start with /", index, local)
+	}
+	if local == "/" {
+		return fmt.Errorf("rule[%d]: local path cannot be /", index)
+	}
+	if strings.HasSuffix(local, "/") {
+		local = strings.TrimRight(local, "/")
+		if local == "" {
+			return fmt.Errorf("rule[%d]: local path cannot be /", index)
+		}
+	}
+	for _, reserved := range reverseProxyReservedPrefixes {
+		if local == reserved || strings.HasPrefix(local, reserved+"/") {
+			return fmt.Errorf("rule[%d]: local path %q collides with reserved prefix %s", index, local, reserved)
+		}
+	}
+	if _, ok := seen[local]; ok {
+		return fmt.Errorf("rule[%d]: duplicate local path %q", index, local)
+	}
+	seen[local] = struct{}{}
+
+	rawURL := strings.TrimSpace(rule.URL)
+	if rawURL == "" {
+		return fmt.Errorf("rule[%d]: url is required", index)
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return fmt.Errorf("rule[%d]: invalid url %q: %w", index, rawURL, err)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return fmt.Errorf("rule[%d]: url scheme must be http or https, got %q", index, u.Scheme)
+	}
+	if u.Host == "" {
+		return fmt.Errorf("rule[%d]: url %q is missing a host", index, rawURL)
+	}
+
+	rule.Local = local
+	rule.URL = u.String()
+	return nil
 }
 
 // mountReverseProxyRoutes registers reverse-proxy handlers for each rule.
 func mountReverseProxyRoutes(mux *http.ServeMux, rules []ReverseProxyRule) {
 	for _, rule := range rules {
-		if rule.URL == "" || rule.Local == "" {
-			continue
-		}
 		handler := newReverseProxyHandler(rule)
 		// Register for GET and POST (most common for analytics). Go 1.22+
 		// ServeMux needs explicit methods to avoid conflict with "GET /".
@@ -66,7 +118,14 @@ func mapKeys(m map[string]string) []string {
 // newReverseProxyHandler creates an http.Handler that reverse-proxies requests
 // matching the given rule, injecting extra headers.
 func newReverseProxyHandler(rule ReverseProxyRule) http.Handler {
-	backendURL := mustParseURL(rule.URL)
+	backendURL, err := url.Parse(rule.URL)
+	if err != nil {
+		// ParseReverseProxyRules already validated; keep a non-panic fallback.
+		slog.Error("reverse proxy URL unexpectedly invalid", "url", rule.URL, "error", err)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Error(w, "reverse proxy misconfigured", http.StatusBadGateway)
+		})
+	}
 	prefix := rule.Local
 
 	proxy := httputil.NewSingleHostReverseProxy(backendURL)
@@ -147,14 +206,6 @@ func stripProxyAuthHeaders(req *http.Request) {
 	if len(kept) > 0 {
 		req.Header.Set("Cookie", strings.Join(kept, "; "))
 	}
-}
-
-func mustParseURL(raw string) *url.URL {
-	u, err := url.Parse(raw)
-	if err != nil {
-		panic(fmt.Sprintf("invalid reverse-proxy URL %q: %v", raw, err))
-	}
-	return u
 }
 
 // headerOverrideTransport wraps http.DefaultTransport and overrides the

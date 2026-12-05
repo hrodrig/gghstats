@@ -1,6 +1,7 @@
 package sync
 
 import (
+	"context"
 	"errors"
 	"sync"
 	"time"
@@ -30,6 +31,7 @@ type Coordinator struct {
 	db  *store.Store
 	opt Options
 
+	baseCtx   context.Context
 	metrics   *metrics.Domain
 	afterSync func(result RunResult)
 
@@ -40,6 +42,24 @@ type Coordinator struct {
 	lastStartedAt  time.Time
 	lastFinishedAt time.Time
 	lastError      string
+}
+
+// SetContext sets the parent context for every sync run started by this
+// Coordinator (blocking and background). Cancel it on shutdown (SIGTERM) to
+// abort in-flight GitHub requests. Defaults to context.Background().
+func (c *Coordinator) SetContext(ctx context.Context) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.baseCtx = ctx
+}
+
+func (c *Coordinator) runContext() context.Context {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.baseCtx == nil {
+		return context.Background()
+	}
+	return c.baseCtx
 }
 
 // SetMetrics attaches optional Prometheus domain metrics.
@@ -111,7 +131,7 @@ func (c *Coordinator) runBlocking(opt Options, scope, repo string) error {
 	c.markRunningLocked(scope, repo)
 	c.mu.Unlock()
 
-	result, err := Run(c.gh, c.db, opt, c.metrics)
+	result, err := RunContext(c.runContext(), c.gh, c.db, opt, c.metrics)
 	if err != nil {
 		result.Success = false
 	}
@@ -128,8 +148,9 @@ func (c *Coordinator) startBackground(opt Options, scope, repo string) error {
 	c.markRunningLocked(scope, repo)
 	c.mu.Unlock()
 
+	ctx := c.runContext()
 	go func() {
-		result, err := Run(c.gh, c.db, opt, c.metrics)
+		result, err := RunContext(ctx, c.gh, c.db, opt, c.metrics)
 		if err != nil {
 			result.Success = false
 		}

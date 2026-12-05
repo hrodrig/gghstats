@@ -25,6 +25,7 @@ Commands:
   alert    Alert helpers (alert test = smoke-test sinks)
   repo     Manage dashboard pins and report policy (add/rm/ls/report)
   featured Curate the Featured showcase (add/rm/ls)
+  mcp      Model Context Protocol server over the local SQLite DB (stdio/sse/http)
   version  Print version information
 
 CLI flags (fetch/report/export):
@@ -50,10 +51,22 @@ Catalog (gghstats repo / gghstats featured — local SQLite, no GitHub token):
   --db PATH               SQLite path (GGHSTATS_DB or platform default)
                           Names must be OWNER/REPO (letters/digits/._-); * and FILTER rejected.
 
+MCP (gghstats mcp):
+  --db PATH                SQLite path (GGHSTATS_DB or platform default)
+  --mode ro|rw             Access mode (GGHSTATS_MCP_MODE; default ro)
+  --transport T            stdio (default), sse, or http (GGHSTATS_MCP_TRANSPORT)
+  --addr HOST:PORT         Listen address for sse/http (GGHSTATS_MCP_ADDR; default 127.0.0.1:8080)
+  --token TOKEN            Bearer token for sse/http (GGHSTATS_MCP_TOKEN; required off-loopback)
+  --report-private         Include private repos in MCP scope (GGHSTATS_REPORT_PRIVATE)
+  --max-days N             Max date window in days (GGHSTATS_MCP_MAX_DAYS; default 366)
+  --max-rows N             Max rows per tool call (GGHSTATS_MCP_MAX_ROWS; default 5000)
+                          sse is served under /mcp/sse and /mcp/message; http under /mcp.
+
 Server (gghstats serve or gghstats run):
   --port PORT              Listen port (overrides GGHSTATS_PORT; default 8080)
   --open                   Open the default browser when the server is ready
   --demo                   Sample data UI; no GitHub token (or GGHSTATS_DEMO=true)
+  --mcp                    Mount Streamable HTTP MCP at /mcp (GGHSTATS_MCP; also --mcp-mode, --mcp-token)
 
 Server env vars (serve):
   GGHSTATS_GITHUB_TOKEN        GitHub personal access token (required unless demo)

@@ -1,6 +1,6 @@
 # Plan detail — MCP server (#97) for v1.7.0
 
-**Status:** Open — design locked for band planning; implement on topic branches.  
+**Status:** **Hardened in v1.7.1** — incomplete in yanked `v1.7.0`; auth/visibility/limits/middleware shipped in **v1.7.1** (`#169`, `#184`; see [CHANGELOG.md](../CHANGELOG.md)). Do not install `v1.7.0`.  
 **Issue:** [#97](https://github.com/hrodrig/gghstats/issues/97)  
 **Band plan:** [plan-v1.7.0.md](plan-v1.7.0.md)  
 **Normative after ship:** SPEC.md (new § MCP) + man page + README

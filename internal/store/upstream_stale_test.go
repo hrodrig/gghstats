@@ -1,6 +1,7 @@
 package store
 
 import (
+	"fmt"
 	"strconv"
 	"testing"
 	"time"
@@ -18,7 +19,6 @@ func seedRepoWithTraffic(t *testing.T, s *Store, name, observedDay string, clone
 	if err := s.RecordTrafficMetricSuccess(name, "views", []DayRow{{Date: observedDay, Count: views, Uniques: 1}}, fetched, observedDay, observedDay); err != nil {
 		t.Fatal(err)
 	}
-	// Ensure 14d eligible window has non-zero counts on the observed day.
 	if err := s.UpsertClone(name, observedDay, clones, 1); err != nil {
 		t.Fatal(err)
 	}
@@ -54,6 +54,25 @@ func TestDetectFleetUpstreamStale_LastSyncNotOK(t *testing.T) {
 	}
 	if got.Active {
 		t.Fatalf("lastSyncOK=false should not activate: %+v", got)
+	}
+}
+
+func TestDetectFleetUpstreamStale_LongFreezeStaysActive(t *testing.T) {
+	s := tempDB(t)
+	// completed=2026-10-14; observed 2026-09-20 is well outside any trailing 14d window.
+	now := time.Date(2026, 10, 15, 15, 0, 0, 0, time.UTC)
+	for i := 1; i <= 5; i++ {
+		seedRepoWithTraffic(t, s, fmt.Sprintf("o/r%d", i), "2026-09-20", 5, 5)
+	}
+	got, err := DetectFleetUpstreamStale(s, ReportVisibility{}, 3, now, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Active || got.StuckRepos != 5 || got.EligibleRepos != 5 {
+		t.Fatalf("long freeze should stay active: %+v", got)
+	}
+	if got.Since != "2026-09-20" {
+		t.Fatalf("Since = %q, want 2026-09-20", got.Since)
 	}
 }
 
@@ -177,7 +196,7 @@ func TestDetectFleetUpstreamStale_QuietRepoExcluded(t *testing.T) {
 	if err := s.UpsertRepo("quiet/zero", "", 0, 0, 0, 0, 0, false, false, ""); err != nil {
 		t.Fatal(err)
 	}
-	// Explicit zero rows in window — still not eligible (sum == 0).
+	// Explicit zero rows only — still not eligible (never non-zero traffic).
 	if err := s.UpsertClone("quiet/zero", "2026-09-25", 0, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -284,18 +303,22 @@ func TestMetricIsUpstreamStale_NeverAndFresh(t *testing.T) {
 	}
 }
 
-func TestRepoHasNonZeroTrafficViewsOnly(t *testing.T) {
+func TestRepoEligibleForUpstreamStaleViewsOnly(t *testing.T) {
 	s := tempDB(t)
 	name := "o/v"
 	if err := s.UpsertRepo(name, "", 1, 0, 0, 0, 0, false, false, ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.UpsertView(name, "2026-09-25", 4, 2); err != nil {
+	if err := s.UpsertView(name, "2026-01-01", 4, 2); err != nil {
 		t.Fatal(err)
 	}
-	ok, err := repoHasNonZeroTrafficInWindow(s, name, "2026-09-20", "2026-09-27")
+	ok, err := repoEligibleForUpstreamStale(s, name)
 	if err != nil || !ok {
 		t.Fatalf("ok=%v err=%v", ok, err)
+	}
+	ok, err = repoEligibleForUpstreamStale(s, "quiet/never")
+	if err != nil || ok {
+		t.Fatalf("never traffic: ok=%v err=%v", ok, err)
 	}
 }
 

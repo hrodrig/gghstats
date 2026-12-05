@@ -96,10 +96,25 @@ func (s *Store) UpsertRepoWithVisibility(name, description string, stars, forks,
 	_, err := s.db.Exec(`INSERT INTO repos (name, description, stars, forks, watchers, issues, prs, fork, archived, parent_full_name, github_visibility, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
 		ON CONFLICT (name) DO UPDATE SET
-		description=excluded.description, stars=MAX(repos.stars, excluded.stars), forks=MAX(repos.forks, excluded.forks), watchers=MAX(repos.watchers, excluded.watchers),
+		description=excluded.description, stars=excluded.stars, forks=excluded.forks, watchers=excluded.watchers,
 		issues=excluded.issues, prs=excluded.prs, fork=excluded.fork, archived=excluded.archived, parent_full_name=excluded.parent_full_name,
 		github_visibility=excluded.github_visibility, hidden=0, updated_at=excluded.updated_at`,
 		name, description, stars, forks, watchers, issues, prs, boolToInt(fork), boolToInt(archived), parentFullName, visibility)
+	return err
+}
+
+// RegisterRepoPreserveVisibility inserts a minimal repo row when name is not yet
+// tracked (github_visibility = unknown until the next sync learns the truth).
+// When the row already exists it only refreshes description when non-empty and
+// never changes github_visibility, hidden, report_policy, or traffic metadata.
+// MCP add_tracked_repo uses this so it cannot flip a private repo to public.
+func (s *Store) RegisterRepoPreserveVisibility(name, description string) error {
+	_, err := s.db.Exec(`INSERT INTO repos (name, description, github_visibility, updated_at)
+		VALUES (?, ?, ?, datetime('now'))
+		ON CONFLICT (name) DO UPDATE SET
+		description=CASE WHEN excluded.description <> '' THEN excluded.description ELSE repos.description END,
+		updated_at=excluded.updated_at`,
+		name, description, VisibilityUnknown)
 	return err
 }
 
@@ -154,25 +169,27 @@ func (s *Store) ReportRepoCount(scope ReportVisibility) (int, error) {
 	return len(repos), err
 }
 
+// Report-scoped fleet totals join traffic rows to repos and apply the same
+// predicate as reportVisible. Traffic rows whose repo has no repos row are
+// excluded, so orphan or duplicate identities cannot inflate fleet totals.
+const reportScopePredicateSQL = `
+	JOIN repos r ON r.name = t.repo
+	WHERE r.hidden = 0
+	  AND (r.report_policy = 'include'
+	       OR (r.report_policy <> 'exclude'
+	           AND (r.github_visibility = 'public' OR (r.github_visibility = 'private' AND ?))))`
+
+const (
+	sumReportClonesSQL = `SELECT SUM(t.count) FROM clones t` + reportScopePredicateSQL
+	sumReportViewsSQL  = `SELECT SUM(t.count) FROM views t` + reportScopePredicateSQL
+)
+
+// SumReportClonesAll sums clone counts across report-scoped repositories only.
 func (s *Store) SumReportClonesAll(scope ReportVisibility) (int, error) {
-	repos, err := s.ListReportRepos(scope, "name", "asc")
-	if err != nil {
-		return 0, err
-	}
-	total := 0
-	for _, repo := range repos {
-		total += repo.TotalClones
-	}
-	return total, nil
+	return s.sumInt(sumReportClonesSQL, boolToInt(scope.IncludePrivate))
 }
+
+// SumReportViewsAll sums view counts across report-scoped repositories only.
 func (s *Store) SumReportViewsAll(scope ReportVisibility) (int, error) {
-	repos, err := s.ListReportRepos(scope, "name", "asc")
-	if err != nil {
-		return 0, err
-	}
-	total := 0
-	for _, repo := range repos {
-		total += repo.TotalViews
-	}
-	return total, nil
+	return s.sumInt(sumReportViewsSQL, boolToInt(scope.IncludePrivate))
 }

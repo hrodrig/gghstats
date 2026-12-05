@@ -1,12 +1,20 @@
 # Plan — v1.7.0
 
-**Status:** **Open** — planning; topic PRs → `develop` only.  
+**Status:** **Tagged, then YANKED** — `v1.7.0` was cut on 2026-12-05 and pulled on GitHub (prerelease banner) because it shipped identity/MCP/security work incomplete. **Do not install `v1.7.0`**. Audit follow-ups ship in **v1.7.1** ([CHANGELOG.md](../CHANGELOG.md)). Further band work: [plan-v1.8.0.md](plan-v1.8.0.md).  
 **Issues (band):** [#86](https://github.com/hrodrig/gghstats/issues/86) · [#97](https://github.com/hrodrig/gghstats/issues/97) · [#124](https://github.com/hrodrig/gghstats/issues/124)  
 **Constraint:** ~8k production installs — **zero silent history loss** on the identity track.
 
 Parent: [ROADMAP.md](../ROADMAP.md) · Spec: [SPEC.md](../SPEC.md) · Prior band: [plan-v1.6.x.md](plan-v1.6.x.md).
 
 Local GSD (not committed): `.planning/PRODUCTION-SAFETY-v1.7.0.md`, `.planning/ROADMAP.md`, `.planning/phases/`.
+
+### Shipped vs. follow-up (as of the yank)
+
+| Track | In the `v1.7.0` tag | Follow-up (**v1.7.1**) |
+|-------|---------------------|-------------------------|
+| **Identity (#86)** | `migrateV9`, alias 301s — **shipped incomplete** | Rename path, split-identity merge, sync write order (`#174`, `#185`) — in **1.7.1** |
+| **MCP (#97)** | `gghstats mcp` + `/mcp` — **shipped without full auth/visibility** | Auth/visibility/limits/middleware (`#169`, `#184`) — in **1.7.1** |
+| **MWG (#124)** | P1–P2 UI changes shipped | None required; P3–P4 optional in later bands |
 
 ---
 

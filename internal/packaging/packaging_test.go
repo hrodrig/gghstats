@@ -10,11 +10,10 @@ const (
 	goreleaserManifest = "../../.goreleaser.yaml"
 	systemdUnit        = "../../contrib/systemd/gghstats.service"
 
-	// dataDirMode is the mode the packaged data directory ships with. 0755 (not
-	// 0750) because the unit also supports a dedicated service user: a
-	// root-owned 0750 directory would make that setup fail to write the
-	// database.
-	dataDirMode = "0755"
+	// dataDirMode is the mode the packaged data directory ships with. 0700 with
+	// owner/group gghstats matches the dedicated User=/Group= in the unit and
+	// keeps SQLite traffic data private to the service account.
+	dataDirMode = "0700"
 )
 
 // TestPackagedDataDirMatchesUnit guards the invariant between the shipped

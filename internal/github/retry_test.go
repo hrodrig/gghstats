@@ -2,6 +2,7 @@ package github
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -189,6 +190,89 @@ func TestBackoffDelayHonorsReset(t *testing.T) {
 	if d > 6*time.Second {
 		t.Fatalf("reset wait too long, got %v", d)
 	}
+}
+
+func TestParseRetryAfter(t *testing.T) {
+	if d := parseRetryAfter(""); d != 0 {
+		t.Fatalf("empty: got %v", d)
+	}
+	if d := parseRetryAfter("30"); d != 30*time.Second {
+		t.Fatalf("seconds: got %v", d)
+	}
+	if d := parseRetryAfter("0"); d != 0 {
+		t.Fatalf("zero seconds: got %v", d)
+	}
+	when := time.Now().Add(4 * time.Second).UTC().Format(http.TimeFormat)
+	d := parseRetryAfter(when)
+	if d < 2*time.Second || d > 6*time.Second {
+		t.Fatalf("http-date wait %v outside ~4s", d)
+	}
+}
+
+func TestBackoffDelayHonorsRetryAfter(t *testing.T) {
+	cfg := RetryConfig{MaxAttempts: 3, BaseDelay: time.Second, MaxDelay: 10 * time.Second}
+	r := &http.Response{Header: http.Header{}}
+	r.Header.Set("Retry-After", "3")
+	d := backoffDelay(cfg, 0, r)
+	if d != 3*time.Second {
+		t.Fatalf("Retry-After wait = %v, want 3s", d)
+	}
+}
+
+func TestBackoffDelayRetryAfterCappedByMaxDelay(t *testing.T) {
+	cfg := RetryConfig{MaxAttempts: 3, BaseDelay: time.Millisecond, MaxDelay: 2 * time.Second}
+	r := &http.Response{Header: http.Header{}}
+	r.Header.Set("Retry-After", "120")
+	d := backoffDelay(cfg, 0, r)
+	if d < 0 || d > cfg.MaxDelay {
+		t.Fatalf("expected jitter in [0,%v], got %v", cfg.MaxDelay, d)
+	}
+}
+
+func TestServerBackoffHintPrefersSmallerHint(t *testing.T) {
+	cfg := RetryConfig{MaxDelay: 30 * time.Second}
+	r := &http.Response{Header: http.Header{}}
+	r.Header.Set("X-RateLimit-Reset", strconv.FormatInt(time.Now().Add(8*time.Second).Unix(), 10))
+	r.Header.Set("Retry-After", "2")
+	wait, ok := serverBackoffHint(cfg, r)
+	if !ok || wait != 2*time.Second {
+		t.Fatalf("got (%v, %v), want (2s, true)", wait, ok)
+	}
+}
+
+func TestDiscardResponseBody(t *testing.T) {
+	body := &trackingBody{data: []byte("hello")}
+	resp := &http.Response{Body: body}
+	discardResponseBody(resp)
+	if !body.drained || !body.closed {
+		t.Fatalf("drained=%v closed=%v, want both true", body.drained, body.closed)
+	}
+	discardResponseBody(nil)
+	discardResponseBody(&http.Response{})
+}
+
+type trackingBody struct {
+	data    []byte
+	drained bool
+	closed  bool
+}
+
+func (t *trackingBody) Read(p []byte) (int, error) {
+	if len(t.data) == 0 {
+		t.drained = true
+		return 0, io.EOF
+	}
+	n := copy(p, t.data)
+	t.data = t.data[n:]
+	if len(t.data) == 0 {
+		t.drained = true
+	}
+	return n, nil
+}
+
+func (t *trackingBody) Close() error {
+	t.closed = true
+	return nil
 }
 
 func TestBackoffDelayExpJitter(t *testing.T) {

@@ -138,13 +138,19 @@ func featuredSortCol(sort string) string {
 	}
 }
 
+// likeEscaper escapes LIKE wildcards so user input is matched literally
+// (paired with ESCAPE '\' in the query).
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+func escapeLike(q string) string { return likeEscaper.Replace(q) }
+
 // FilterFeatured returns a filtered, sorted, paginated slice of showcase
 // entries plus the total number of matching rows (before pagination).
 // sort is one of "sort" (default display order), "name", or "stars" (unknown
 // values fall back to "sort"); dir is "asc" or "desc" (anything else -> asc).
-// query is a case-insensitive substring match against name and
-// upstream_full_name. page is 1-based (callers must clamp; values < 1 are
-// treated as 1). perPage is expected to be already clamped by the caller.
+// query is a case-insensitive literal substring match (%, _ and backslash
+// are not wildcards) against name and upstream_full_name. page is 1-based
+// (callers must clamp; values < 1 are treated as 1). perPage is expected to be already clamped by the caller.
 func (s *Store) FilterFeatured(query, sort, dir string, page, perPage int) ([]Featured, int, error) {
 	col := featuredSortCol(sort)
 	order := "asc"
@@ -155,8 +161,9 @@ func (s *Store) FilterFeatured(query, sort, dir string, page, perPage int) ([]Fe
 	where := ""
 	var args []any
 	if q := strings.TrimSpace(query); q != "" {
-		where = ` WHERE name LIKE ? OR upstream_full_name LIKE ?`
-		args = append(args, "%"+q+"%", "%"+q+"%")
+		where = ` WHERE name LIKE ? ESCAPE '\' OR upstream_full_name LIKE ? ESCAPE '\'`
+		pat := "%" + escapeLike(q) + "%"
+		args = append(args, pat, pat)
 	}
 
 	var total int

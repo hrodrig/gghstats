@@ -163,7 +163,7 @@
   </div>
   {{end}}
 </div>
-<script>window.gghstatsH2HChartData = {{.ChartJSON}};</script>
+<script nonce="{{.CSPNonce}}">window.gghstatsH2HChartData = {{.ChartJSON}};</script>
 {{end}}
 {{end}}
 {{end}}

@@ -223,9 +223,9 @@ No symlink from **`/usr/local/etc/rc.d`** is required.
 ### B6. Configure and run
 
 ```sh
-mkdir -p /etc/gghstats /var/lib/gghstats
+mkdir -p /etc/gghstats /var/db/gghstats
 cp /usr/local/share/examples/gghstats/gghstats.env.example /etc/gghstats/gghstats.env
-vi /etc/gghstats/gghstats.env    # GGHSTATS_GITHUB_TOKEN, GGHSTATS_FILTER (quote ! in ksh)
+vi /etc/gghstats/gghstats.env    # GGHSTATS_GITHUB_TOKEN, GGHSTATS_DB=/var/db/gghstats/gghstats.db, GGHSTATS_FILTER (quote ! in ksh)
 chmod 600 /etc/gghstats/gghstats.env
 
 rcctl start gghstats

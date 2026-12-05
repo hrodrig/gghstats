@@ -173,8 +173,11 @@ func TestRobotsProductionHostWithoutPublicURL(t *testing.T) {
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 	body := w.Body.String()
-	if !strings.Contains(body, "Sitemap: https://gghstats.example.com/sitemap.xml") {
-		t.Fatalf("body = %q", body)
+	if !strings.Contains(body, "Sitemap: /sitemap.xml") {
+		t.Fatalf("body = %q, want relative sitemap", body)
+	}
+	if strings.Contains(body, "gghstats.example.com") {
+		t.Fatalf("must not embed Host without GGHSTATS_PUBLIC_URL: %q", body)
 	}
 }
 
@@ -187,7 +190,26 @@ func TestSitemapProductionHostWithoutPublicURL(t *testing.T) {
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 	body := w.Body.String()
-	if !strings.Contains(body, "<loc>https://stats.example.com:8443/</loc>") {
+	if !strings.Contains(body, "<loc>/</loc>") {
+		t.Fatalf("body = %q, want relative loc", body)
+	}
+	if strings.Contains(body, "stats.example.com") {
+		t.Fatalf("must not embed Host without GGHSTATS_PUBLIC_URL: %q", body)
+	}
+}
+
+func TestRobotsRejectsHostHeaderPoisoning(t *testing.T) {
+	db := testStore(t)
+	h := New(Config{Store: db, PublicURL: "https://stats.example.com"})
+	req := httptest.NewRequest("GET", "/robots.txt", nil)
+	req.Host = "evil.example.com"
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	body := w.Body.String()
+	if strings.Contains(body, "evil.example.com") {
+		t.Fatalf("poisoned host leaked: %q", body)
+	}
+	if !strings.Contains(body, "Sitemap: https://stats.example.com/sitemap.xml") {
 		t.Fatalf("body = %q", body)
 	}
 }

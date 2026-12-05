@@ -1,65 +1,61 @@
 package server
 
 import (
-	"net/http/httptest"
+	"crypto/tls"
+	"net/http"
 	"testing"
-
-	"github.com/hrodrig/gghstats/internal/i18n"
 )
 
 func TestRequestScheme(t *testing.T) {
-	t.Run("forwarded proto https", func(t *testing.T) {
-		req := httptest.NewRequest("GET", "/", nil)
-		req.Header.Set("X-Forwarded-Proto", "https")
-		if got := requestScheme(req); got != "https" {
+	trusted := ParseTrustedProxies("10.0.0.0/8")
+
+	t.Run("tls", func(t *testing.T) {
+		req := &http.Request{TLS: &tls.ConnectionState{}, RemoteAddr: "198.51.100.9:1"}
+		if got := requestScheme(req, nil); got != "https" {
 			t.Fatalf("requestScheme = %q, want https", got)
 		}
-		if !requestIsHTTPS(req) {
-			t.Fatal("requestIsHTTPS = false, want true")
+		if !requestIsHTTPS(req, nil) {
+			t.Fatal("requestIsHTTPS want true")
 		}
 	})
 
-	t.Run("plain http", func(t *testing.T) {
-		req := httptest.NewRequest("GET", "/", nil)
-		if got := requestScheme(req); got != "http" {
+	t.Run("plain", func(t *testing.T) {
+		req := &http.Request{RemoteAddr: "198.51.100.9:1"}
+		if got := requestScheme(req, nil); got != "http" {
 			t.Fatalf("requestScheme = %q, want http", got)
 		}
-		if requestIsHTTPS(req) {
-			t.Fatal("requestIsHTTPS = true, want false")
-		}
-	})
-}
-
-func TestLocaleCookieSecure(t *testing.T) {
-	t.Run("secure behind proxy", func(t *testing.T) {
-		req := httptest.NewRequest("GET", "/?lang=es", nil)
-		req.Header.Set("X-Forwarded-Proto", "https")
-		w := httptest.NewRecorder()
-		maybeSetLocaleCookie(w, req, Config{DefaultLocale: "en", EnabledLocales: []string{"en", "es"}})
-		resp := w.Result()
-		defer resp.Body.Close()
-		var secure bool
-		for _, c := range resp.Cookies() {
-			if c.Name == i18n.CookieName {
-				secure = c.Secure
-				break
-			}
-		}
-		if !secure {
-			t.Fatal("locale cookie Secure = false, want true with X-Forwarded-Proto https")
+		if requestIsHTTPS(req, nil) {
+			t.Fatal("requestIsHTTPS want false")
 		}
 	})
 
-	t.Run("always secure", func(t *testing.T) {
-		req := httptest.NewRequest("GET", "/?lang=es", nil)
-		w := httptest.NewRecorder()
-		maybeSetLocaleCookie(w, req, Config{DefaultLocale: "en", EnabledLocales: []string{"en", "es"}})
-		resp := w.Result()
-		defer resp.Body.Close()
-		for _, c := range resp.Cookies() {
-			if c.Name == i18n.CookieName && !c.Secure {
-				t.Fatal("locale cookie Secure = false, want true")
-			}
+	t.Run("untrusted peer ignores x-forwarded-proto", func(t *testing.T) {
+		req := &http.Request{
+			Header:     http.Header{"X-Forwarded-Proto": []string{"https"}},
+			RemoteAddr: "198.51.100.9:1",
+		}
+		if got := requestScheme(req, trusted); got != "http" {
+			t.Fatalf("requestScheme = %q, want http", got)
+		}
+	})
+
+	t.Run("trusted peer honors https", func(t *testing.T) {
+		req := &http.Request{
+			Header:     http.Header{"X-Forwarded-Proto": []string{"https"}},
+			RemoteAddr: "10.0.0.5:1",
+		}
+		if got := requestScheme(req, trusted); got != "https" {
+			t.Fatalf("requestScheme = %q, want https", got)
+		}
+	})
+
+	t.Run("trusted peer rejects garbage proto", func(t *testing.T) {
+		req := &http.Request{
+			Header:     http.Header{"X-Forwarded-Proto": []string{"ftp"}},
+			RemoteAddr: "10.0.0.5:1",
+		}
+		if got := requestScheme(req, trusted); got != "http" {
+			t.Fatalf("requestScheme = %q, want http", got)
 		}
 	})
 }

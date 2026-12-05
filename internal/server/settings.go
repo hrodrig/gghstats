@@ -303,7 +303,7 @@ func handleSettingsSession(cfg Config) http.HandlerFunc {
 			Expires:  expires,
 			MaxAge:   int(settingsSessionTTL / time.Second),
 			HttpOnly: true,
-			Secure:   requestIsHTTPS(r),
+			Secure:   true, // always Secure; never derive from untrusted X-Forwarded-Proto (#175)
 			SameSite: http.SameSiteLaxMode,
 		})
 		w.Header().Set("Cache-Control", "no-store")

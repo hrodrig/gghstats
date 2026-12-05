@@ -90,9 +90,9 @@ See **[../PORT-RELEASE.md](../PORT-RELEASE.md)** Part B for the full validated f
 **5. Configure and run:**
 
 ```sh
-mkdir -p /etc/gghstats /var/lib/gghstats
+mkdir -p /etc/gghstats /var/db/gghstats
 cp /usr/local/share/examples/gghstats/gghstats.env.example /etc/gghstats/gghstats.env
-vi /etc/gghstats/gghstats.env
+vi /etc/gghstats/gghstats.env   # set GGHSTATS_DB=/var/db/gghstats/gghstats.db
 chmod 600 /etc/gghstats/gghstats.env
 rcctl enable gghstats
 rcctl start gghstats

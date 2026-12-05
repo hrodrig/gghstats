@@ -19,7 +19,7 @@ ls -l /usr/local/bin/gghstats
 ls -l /usr/local/bin/gghstats-serve
 ls -l /etc/gghstats/gghstats.env
 grep -v GITHUB_TOKEN /etc/gghstats/gghstats.env
-ls -ld /var/lib/gghstats
+ls -ld /var/db/gghstats
 ```
 
 ## 1. Install rc.d from the repository
@@ -83,7 +83,7 @@ ftp -o - http://127.0.0.1:8080/api/v1/healthz
 ```sh
 /usr/local/bin/gghstats-start
 pgrep -af gghstats
-tail -20 /var/lib/gghstats/gghstats.log
+tail -20 /var/log/gghstats.log
 ```
 
 ## 6. Foreground (sanity)
@@ -103,7 +103,7 @@ gghstats serve
 | `serve` works, rcctl does not | Missing `gghstats-serve` on PATH or rc.d not updated — run step 1 |
 | Port install, rcctl fails | Install `gghstats-serve` from port (`bin/gghstats-serve` in PLIST) |
 
-Log file (manual start): **`/var/lib/gghstats/gghstats.log`**.
+Log file (manual start): **`/var/log/gghstats.log`**.
 
 ## 7. Full cleanup
 
@@ -115,4 +115,4 @@ ansible-playbook playbooks/teardown.yml --limit <openbsd-host>
 # optional: -e gghstats_remove_data_dir=true
 ```
 
-On the OpenBSD host (root): `rcctl stop gghstats`; `rcctl disable gghstats`; remove `/etc/rc.d/gghstats`, `/usr/local/bin/gghstats`, `/usr/local/bin/gghstats-serve`, `/usr/local/bin/gghstats-start`, `/etc/gghstats`; optionally `rm -rf /var/lib/gghstats`.
+On the OpenBSD host (root): `rcctl stop gghstats`; `rcctl disable gghstats`; remove `/etc/rc.d/gghstats`, `/usr/local/bin/gghstats`, `/usr/local/bin/gghstats-serve`, `/usr/local/bin/gghstats-start`, `/etc/gghstats`; optionally `rm -rf /var/db/gghstats`.

@@ -18,6 +18,8 @@ type localeBinder struct {
 	T      func(string) string
 	Tfmt   func(string, map[string]string) string
 	Num    func(int) string
+	// CSPNonce is the per-request CSP nonce for inline <script> tags.
+	CSPNonce string
 }
 
 func newLocaleBinder(locale string, bundle *i18n.Bundle, compact bool) localeBinder {
@@ -106,6 +108,7 @@ func mergeLayoutLocale(r *http.Request, cfg Config, data layoutData) layoutData 
 	bundle := i18n.MustLoad()
 	editable, _ := effectiveEditableSettings(cfg)
 	lb := newLocaleBinder(loc, bundle, editable.CompactNumbers)
+	lb.CSPNonce = cspNonceFromContext(r.Context())
 	data.localeBinder = lb
 	data.LocaleLinks = buildLocaleLinks(r, cfg, loc)
 	data.JSI18n = marshalJSI18n(bundle, loc)
@@ -130,7 +133,9 @@ func marshalJSNumberFormat(locale string, compact bool) template.JS {
 func bindPageLocale(r *http.Request, cfg Config) localeBinder {
 	loc := localeFromRequest(r, cfg)
 	editable, _ := effectiveEditableSettings(cfg)
-	return newLocaleBinder(loc, i18n.MustLoad(), editable.CompactNumbers)
+	lb := newLocaleBinder(loc, i18n.MustLoad(), editable.CompactNumbers)
+	lb.CSPNonce = cspNonceFromContext(r.Context())
+	return lb
 }
 
 func jsI18nPayload(bundle *i18n.Bundle, locale string) map[string]string {

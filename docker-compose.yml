@@ -18,6 +18,13 @@ services:
       - GGHSTATS_FILTER=${GGHSTATS_FILTER:-*}
       - GGHSTATS_SYNC_INTERVAL=${GGHSTATS_SYNC_INTERVAL:-1h}
       - GGHSTATS_DB=${GGHSTATS_DB:-/data/gghstats.db}
+      - GGHSTATS_SYNC_ON_STARTUP=${GGHSTATS_SYNC_ON_STARTUP:-true}
+      - GGHSTATS_SYNC_WORKERS=${GGHSTATS_SYNC_WORKERS:-4}
+      - GGHSTATS_INCLUDE_PRIVATE=${GGHSTATS_INCLUDE_PRIVATE:-false}
+      # Other GGHSTATS_* settings (alerts, MCP, rate limits, API token, locales, ...) are documented in
+      # contrib/gghstats.env.example; add them here or via `env_file:` when you need them.
+      # - GGHSTATS_PUBLIC_URL=${GGHSTATS_PUBLIC_URL}
+      # - GGHSTATS_LOG_LEVEL=${GGHSTATS_LOG_LEVEL:-info}
       # Optional UI theme: mount a CSS file and set path inside the container (see README "Custom UI theme").
       # - GGHSTATS_CUSTOM_CSS=/data/custom-theme.css
     ports:
