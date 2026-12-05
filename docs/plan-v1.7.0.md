@@ -1,6 +1,6 @@
 # Plan — v1.7.0
 
-**Status:** **Tagged, then YANKED** — `v1.7.0` was cut on 2026-12-05 and pulled on GitHub (prerelease banner) because it shipped identity/MCP/security work incomplete. **Do not install `v1.7.0`**; stay on **v1.6.10** until the follow-up patch **v1.7.1** ships. The tag is kept for history — never recreate it. Remaining scope moved to the audit fixes in `[Unreleased]` ([CHANGELOG.md](../CHANGELOG.md)) and [plan-v1.8.0.md](plan-v1.8.0.md).  
+**Status:** **Tagged, then YANKED** — `v1.7.0` was cut on 2026-12-05 and pulled on GitHub (prerelease banner) because it shipped identity/MCP/security work incomplete. **Do not install `v1.7.0`**. Audit follow-ups ship in **v1.7.1** ([CHANGELOG.md](../CHANGELOG.md)). Further band work: [plan-v1.8.0.md](plan-v1.8.0.md).  
 **Issues (band):** [#86](https://github.com/hrodrig/gghstats/issues/86) · [#97](https://github.com/hrodrig/gghstats/issues/97) · [#124](https://github.com/hrodrig/gghstats/issues/124)  
 **Constraint:** ~8k production installs — **zero silent history loss** on the identity track.
 
@@ -10,11 +10,11 @@ Local GSD (not committed): `.planning/PRODUCTION-SAFETY-v1.7.0.md`, `.planning/R
 
 ### Shipped vs. follow-up (as of the yank)
 
-| Track | In the `v1.7.0` tag | Follow-up (`v1.7.1` / Unreleased) |
-|-------|---------------------|-----------------------------------|
-| **Identity (#86)** | `migrateV9`, alias 301s — **shipped incomplete** | Rename path, split-identity merge, sync write order (`#174`, `#185`) |
-| **MCP (#97)** | `gghstats mcp` + `/mcp` — **shipped without full auth/visibility** | Auth off-loopback, visibility scoping, limits, middleware chain (`#169`, `#184`) |
-| **MWG (#124)** | P1–P2 UI changes shipped | None required; P3–P4 optional in 1.7.x |
+| Track | In the `v1.7.0` tag | Follow-up (**v1.7.1**) |
+|-------|---------------------|-------------------------|
+| **Identity (#86)** | `migrateV9`, alias 301s — **shipped incomplete** | Rename path, split-identity merge, sync write order (`#174`, `#185`) — in **1.7.1** |
+| **MCP (#97)** | `gghstats mcp` + `/mcp` — **shipped without full auth/visibility** | Auth/visibility/limits/middleware (`#169`, `#184`) — in **1.7.1** |
+| **MWG (#124)** | P1–P2 UI changes shipped | None required; P3–P4 optional in later bands |
 
 ---
 
