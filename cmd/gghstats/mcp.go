@@ -281,58 +281,58 @@ func registerMCPReadOnlyTools(srv *server.MCPServer, st *store.Store) {
 
 func registerMCPReadWriteTools(srv *server.MCPServer, st *store.Store) {
 	srv.AddTool(
-			mcp.NewTool("add_featured_repo",
-				mcp.WithDescription("Add a repository to the Featured showcase."),
-				mcp.WithString("repo", mcp.Required(), mcp.Description("Repository in owner/name format.")),
-			),
-			func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-				repo, err := req.RequireString("repo")
-				if err != nil {
-					return mcp.NewToolResultError(err.Error()), nil
-				}
-				if err := st.AddFeatured(repo); err != nil {
-					return mcp.NewToolResultError(err.Error()), nil
-				}
-				return jsonToolResult(map[string]any{"featured": repo, "added": true})
-			},
-		)
+		mcp.NewTool("add_featured_repo",
+			mcp.WithDescription("Add a repository to the Featured showcase."),
+			mcp.WithString("repo", mcp.Required(), mcp.Description("Repository in owner/name format.")),
+		),
+		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			repo, err := req.RequireString("repo")
+			if err != nil {
+				return mcp.NewToolResultError(err.Error()), nil
+			}
+			if err := st.AddFeatured(repo); err != nil {
+				return mcp.NewToolResultError(err.Error()), nil
+			}
+			return jsonToolResult(map[string]any{"featured": repo, "added": true})
+		},
+	)
 
-		srv.AddTool(
-			mcp.NewTool("remove_featured_repo",
-				mcp.WithDescription("Remove a repository from the Featured showcase."),
-				mcp.WithString("repo", mcp.Required(), mcp.Description("Repository in owner/name format.")),
-			),
-			func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-				repo, err := req.RequireString("repo")
-				if err != nil {
-					return mcp.NewToolResultError(err.Error()), nil
-				}
-				removed, err := st.RemoveFeatured(repo)
-				if err != nil {
-					return mcp.NewToolResultError(err.Error()), nil
-				}
-				return jsonToolResult(map[string]any{"featured": repo, "removed": removed})
-			},
-		)
+	srv.AddTool(
+		mcp.NewTool("remove_featured_repo",
+			mcp.WithDescription("Remove a repository from the Featured showcase."),
+			mcp.WithString("repo", mcp.Required(), mcp.Description("Repository in owner/name format.")),
+		),
+		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			repo, err := req.RequireString("repo")
+			if err != nil {
+				return mcp.NewToolResultError(err.Error()), nil
+			}
+			removed, err := st.RemoveFeatured(repo)
+			if err != nil {
+				return mcp.NewToolResultError(err.Error()), nil
+			}
+			return jsonToolResult(map[string]any{"featured": repo, "removed": removed})
+		},
+	)
 
-		srv.AddTool(
-			mcp.NewTool("add_tracked_repo",
-				mcp.WithDescription("Register a repository in the tracked repos table."),
-				mcp.WithString("repo", mcp.Required(), mcp.Description("Repository in owner/name format.")),
-				mcp.WithString("description", mcp.Description("Optional repository description.")),
-			),
-			func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-				repo, err := req.RequireString("repo")
-				if err != nil {
-					return mcp.NewToolResultError(err.Error()), nil
-				}
-				desc := req.GetString("description", "")
-				if err := st.UpsertRepo(repo, desc, 0, 0, 0, 0, 0, false, false, ""); err != nil {
-					return mcp.NewToolResultError(err.Error()), nil
-				}
-				return jsonToolResult(map[string]any{"repo": repo, "added": true})
-			},
-		)
+	srv.AddTool(
+		mcp.NewTool("add_tracked_repo",
+			mcp.WithDescription("Register a repository in the tracked repos table."),
+			mcp.WithString("repo", mcp.Required(), mcp.Description("Repository in owner/name format.")),
+			mcp.WithString("description", mcp.Description("Optional repository description.")),
+		),
+		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			repo, err := req.RequireString("repo")
+			if err != nil {
+				return mcp.NewToolResultError(err.Error()), nil
+			}
+			desc := req.GetString("description", "")
+			if err := st.UpsertRepo(repo, desc, 0, 0, 0, 0, 0, false, false, ""); err != nil {
+				return mcp.NewToolResultError(err.Error()), nil
+			}
+			return jsonToolResult(map[string]any{"repo": repo, "added": true})
+		},
+	)
 }
 
 func wrapMCPHandler(cfg serveConfig, db *store.Store, base http.Handler) (http.Handler, error) {
