@@ -172,6 +172,15 @@ func upsertRepoRecord(gh *github.Client, db *store.Store, repo github.Repo, rec 
 	if issuesOnly < 0 {
 		issuesOnly = 0
 	}
+	if repo.ID > 0 {
+		if oldName, found, err := db.RepoNameByGitHubID(repo.ID); err != nil {
+			return fmt.Errorf("lookup repo by github_id: %w", err)
+		} else if found && oldName != name {
+			if err := db.RenameRepo(oldName, name, repo.ID); err != nil {
+				return fmt.Errorf("rename repo %s -> %s: %w", oldName, name, err)
+			}
+		}
+	}
 	if err := db.UpsertRepoWithVisibility(
 		name, repo.DescriptionOrEmpty(),
 		repo.StargazersCount, repo.ForksCount, repo.WatchersCount,
@@ -180,6 +189,11 @@ func upsertRepoRecord(gh *github.Client, db *store.Store, repo github.Repo, rec 
 		repo.ParentFullName(), store.NormalizeGitHubVisibility(repo.Visibility, repo.Private),
 	); err != nil {
 		return fmt.Errorf("upsert repo: %w", err)
+	}
+	if repo.ID > 0 {
+		if err := db.SetRepoGitHubID(name, repo.ID); err != nil {
+			return fmt.Errorf("set repo github_id: %w", err)
+		}
 	}
 	return nil
 }

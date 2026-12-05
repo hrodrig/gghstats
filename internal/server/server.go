@@ -900,6 +900,12 @@ func handleRepoPage(cfg Config, db *store.Store, tmpl *template.Template) http.H
 			return
 		}
 		if summary == nil {
+			if canonical, ok, err := db.ResolveRepoAlias(fullName); err == nil && ok {
+				if canonSummary, _ := db.ReportRepoByName(cfg.ReportVisibility, canonical); canonSummary != nil {
+					http.Redirect(w, r, "/"+canonical, http.StatusMovedPermanently)
+					return
+				}
+			}
 			lb := bindPageLocale(r, cfg)
 			// Do not echo a requested repository name into an HTML not-found body:
 			// excluded and absent repositories deliberately have the same response.
