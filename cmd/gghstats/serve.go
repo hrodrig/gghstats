@@ -304,6 +304,7 @@ func runServe(args []string) error {
 	corsOrigins := server.ParseCORSOrigins(cfg.CORSOrigins)
 	warnAPIOnlyOpenCORS(cfg.APIOnly, corsOrigins)
 	warnCSPEnforceWithHeadHTML(cfg.CSPMode, cfg.HeadHTML)
+	warnOpenDashboardPrivateReports(cfg)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -676,4 +677,16 @@ func warnCSPEnforceWithHeadHTML(cspMode, headHTML string) {
 	if strings.EqualFold(strings.TrimSpace(cspMode), "enforce") && strings.TrimSpace(headHTML) != "" {
 		slog.Warn("GGHSTATS_CSP=enforce ignored while GGHSTATS_HEAD_HTML is set; using Content-Security-Policy-Report-Only")
 	}
+}
+
+// warnOpenDashboardPrivateReports notes that GGHSTATS_API_TOKEN does not gate HTML
+// pages; private report data on a non-loopback bind needs whitelist or API-only.
+func warnOpenDashboardPrivateReports(cfg serveConfig) {
+	if cfg.APIOnly || !cfg.ReportPrivate {
+		return
+	}
+	if isLoopbackBindHost(cfg.Host) {
+		return
+	}
+	slog.Warn("report-private HTML dashboard is reachable without GGHSTATS_API_TOKEN on non-loopback bind; use GGHSTATS_WHITELIST, bind 127.0.0.1, or GGHSTATS_API_ONLY=true")
 }

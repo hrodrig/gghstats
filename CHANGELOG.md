@@ -16,6 +16,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - **MCP rw token + forwarded guard (`#202`):** `--mcp-mode rw` always requires `--mcp-token`; tokenless `/mcp` rejects `X-Forwarded-For` / `Forwarded` (Settings posture).
 - **Reverse proxy credentials (`#203`):** strip request `Authorization` and response `Set-Cookie` on proxied traffic (backends must be fully trusted).
 - **MCP repo names (`#204`):** validate `owner/name` before tracked/featured mutations (reject path-like names).
+- **API token scope + Compose bind (`#201`):** document that `GGHSTATS_API_TOKEN` is API-only (not the HTML dashboard); local Compose publishes `127.0.0.1` only; warn when `REPORT_PRIVATE` + non-loopback HTML.
 
 ## [1.7.1] - 2026-12-05
 
