@@ -857,6 +857,7 @@ function requestSyncTokenModal({ invalid = false, purpose = 'sync' } = {}) {
     const showError = (msg) => {
       errorEl.textContent = msg;
       errorEl.classList.remove('d-none');
+      input.setAttribute('aria-invalid', 'true');
     };
 
     const onSubmit = () => {
@@ -879,6 +880,7 @@ function requestSyncTokenModal({ invalid = false, purpose = 'sync' } = {}) {
     const onDismiss = () => finish(null);
 
     input.value = '';
+    input.removeAttribute('aria-invalid');
     errorEl.classList.add('d-none');
     errorEl.textContent = '';
     if (invalid) {

@@ -141,7 +141,7 @@
   </div>
 
   {{if or .SyncUIEnabled .SettingsTokenRequired}}
-  <div class="modal fade" id="sync-token-modal" tabindex="-1" aria-labelledby="sync-token-modal-label" aria-hidden="true">
+  <div class="modal fade" id="sync-token-modal" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="sync-token-modal-label" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content app-brutal-modal border-3 border-dark rounded-0">
         <div class="modal-header border-bottom border-3 border-dark">
@@ -151,7 +151,7 @@
         <div class="modal-body">
           <p class="small app-brutal-muted mb-3">{{call .T "layout.sync_modal_help"}}</p>
           <label for="sync-token-input" class="form-label text-uppercase small fw-semibold">Token</label>
-          <input type="password" class="form-control font-monospace" id="sync-token-input" name="sync-token" autocomplete="off" spellcheck="false" required>
+          <input type="password" class="form-control font-monospace" id="sync-token-input" name="sync-token" autocomplete="off" spellcheck="false" aria-describedby="sync-token-error" required>
           <p id="sync-token-error" class="small text-danger mt-2 mb-0 d-none" role="alert"></p>
         </div>
         <div class="modal-footer border-top border-3 border-dark gap-2">
