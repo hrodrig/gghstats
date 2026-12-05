@@ -44,6 +44,7 @@ This document describes **current** behavior. Changes that break clients must bu
 | `GET /api/v1/featured` | `x-api-token` | Featured showcase list (metadata only) |
 | `GET` / `POST /api/v1/sync` | `x-api-token` | Sync coordinator |
 | `GET /metrics` | Public by default | Off with `GGHSTATS_METRICS=false` |
+| `/mcp` | Optional Bearer token (`GGHSTATS_MCP_TOKEN`); required if `rw` on non-loopback | Streamable HTTP MCP endpoint when `GGHSTATS_MCP=true` (`ro` default, `rw` opt-in) |
 | HTML UI (`/`, `/{owner}/{repo}`, `/h2h`, …) | Optional IP whitelist / rate limit | Omitted when `GGHSTATS_API_ONLY=true` |
 | `GET /{owner}/{repo}/traffic.json` | `x-api-token` only if `GGHSTATS_API_TOKEN` set | Chart-aligned download; report-scoped |
 | `GET /export.jsonl` | `x-api-token` only if `GGHSTATS_API_TOKEN` set | Index JSONL dump (streamed per repo); report-scoped |

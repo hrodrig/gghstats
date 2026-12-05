@@ -32,6 +32,9 @@ import (
 type serveConfig struct {
 	GithubToken         string
 	DB                  string
+	MCPEnabled          bool
+	MCPMode             string
+	MCPToken            string
 	Host                string
 	Port                string
 	Filter              string
@@ -134,6 +137,12 @@ func parseServeFlags(cfg *serveConfig, args []string) error {
 	fs.BoolVar(&cfg.Demo, "demo", cfg.Demo, "Run with sample data; no GitHub token (overrides `GGHSTATS_DEMO`)")
 	fs.BoolVar(&cfg.DemoUpstreamStale, "demo-upstream-stale", cfg.DemoUpstreamStale, "With --demo: freeze traffic metric watermarks so upstream_stale banner fires (overrides `GGHSTATS_DEMO_UPSTREAM_STALE`)")
 	fs.BoolVar(&cfg.UpstreamStaleForce, "upstream-stale-force", cfg.UpstreamStaleForce, "Force upstream_stale active for UI dogfood without GitHub (overrides `GGHSTATS_UPSTREAM_STALE_FORCE`)")
+	mcpEnabled := envBool("GGHSTATS_MCP", false)
+	mcpMode := envOr("GGHSTATS_MCP_MODE", "ro")
+	mcpToken := envOr("GGHSTATS_MCP_TOKEN", "")
+	fs.BoolVar(&cfg.MCPEnabled, "mcp", mcpEnabled, "Enable MCP Streamable HTTP endpoint at /mcp (overrides `GGHSTATS_MCP`)")
+	fs.StringVar(&cfg.MCPMode, "mcp-mode", mcpMode, "MCP access mode when --mcp is enabled: ro or rw (overrides `GGHSTATS_MCP_MODE`)")
+	fs.StringVar(&cfg.MCPToken, "mcp-token", mcpToken, "Optional Bearer token for /mcp (overrides `GGHSTATS_MCP_TOKEN`)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return errServeHelp
@@ -348,6 +357,25 @@ func runServe(args []string) error {
 	})
 
 	startCollector(cfg)
+
+	if cfg.MCPEnabled {
+		m := strings.ToLower(strings.TrimSpace(cfg.MCPMode))
+		if m != "ro" && m != "rw" {
+			return fmt.Errorf("invalid --mcp-mode %q: must be ro or rw", cfg.MCPMode)
+		}
+		if m == "rw" && !isLoopbackAddr(cfg.Host) && strings.TrimSpace(cfg.MCPToken) == "" {
+			return fmt.Errorf("refusing to enable rw /mcp on non-loopback host %q without --mcp-token", cfg.Host)
+		}
+		mcpHandler := newMCPHTTPHandler(db, m == "rw", cfg.MCPToken)
+		base := handler
+		handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/mcp/") {
+				mcpHandler.ServeHTTP(w, r)
+				return
+			}
+			base.ServeHTTP(w, r)
+		})
+	}
 
 	addr := cfg.Host + ":" + cfg.Port
 	srv := &http.Server{
