@@ -1,6 +1,6 @@
 # Spec — HTTP API and sync
 
-Normative operator contracts for **gghstats** as of **v1.7.1**.
+Normative operator contracts for **gghstats** as of **v1.7.2**.
 **Client how-to (examples, auth, dogfood map):** **[docs/api.md](docs/api.md)**.  
 Narrative install/env: **[README.md](README.md)**. Product direction: **[ROADMAP.md](ROADMAP.md)**.
 
@@ -66,7 +66,7 @@ so a client-forged leftmost prefix cannot bypass rate limit or whitelist.
 
 There is **no** generic REST CRUD layer.
 
-**Security headers** on all HTTP responses: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (camera/mic/geolocation disabled), plus **CSP** (default Report-Only; see §2.1).
+**Security headers** on all HTTP responses: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (camera/mic/geolocation disabled), plus **CSP** (default enforce when HeadHTML is empty; see §2.1).
 
 **CORS** on authenticated JSON success responses: `GGHSTATS_CORS_ORIGINS` (comma list). Empty → `Access-Control-Allow-Origin: *`. Allow list: echo matching `Origin`; omit on mismatch; if the request has no `Origin`, use the first configured origin. When `GGHSTATS_API_ONLY` and CORS is open (`*`), serve logs a startup warn — do not embed the API token in a public SPA (use a BFF/proxy).
 
@@ -74,8 +74,9 @@ There is **no** generic REST CRUD layer.
 
 | Mode | Behavior |
 |------|----------|
-| Default / unset | `Content-Security-Policy-Report-Only` baseline (self + unpkg/jsDelivr Chart.js/Bootstrap + Google Fonts; per-request `nonce` for inline dashboard scripts; no `'unsafe-inline'`) |
-| `GGHSTATS_CSP=enforce` | Sends enforcing `Content-Security-Policy` **only** when `GGHSTATS_HEAD_HTML` is empty; otherwise warn and stay Report-Only. **Recommended for public production** when HeadHTML is unused. |
+| Default / unset | Enforcing `Content-Security-Policy` when `GGHSTATS_HEAD_HTML` is empty (self + unpkg/jsDelivr Chart.js/Bootstrap + Google Fonts; per-request `nonce` for inline dashboard scripts; no `'unsafe-inline'`). |
+| `GGHSTATS_CSP=report-only` | Keep `Content-Security-Policy-Report-Only` (previous default posture). |
+| `GGHSTATS_CSP=enforce` | Same as empty default when HeadHTML is empty; if HeadHTML is set, warn and stay Report-Only. |
 
 ### 2.2 Dogfood contract (API5)
 

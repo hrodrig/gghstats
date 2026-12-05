@@ -1,5 +1,5 @@
 .\" Man page for gghstats(1)
-.TH GGHSTATS 1 "December 2026" "gghstats v1.7.1" "User Commands"
+.TH GGHSTATS 1 "December 2026" "gghstats v1.7.2" "User Commands"
 .SH NAME
 gghstats \- self-hosted GitHub repository traffic dashboard and CLI
 .SH SYNOPSIS
@@ -286,10 +286,9 @@ With \fBGGHSTATS_API_ONLY\fR and open CORS, serve logs a startup warning —
 do not embed the API token in a public SPA.
 .TP
 .B GGHSTATS_CSP
-Content-Security-Policy mode: empty/\fBreport-only\fR (default) sends
-Report-Only; \fBenforce\fR sends an enforcing CSP when
-\fBGGHSTATS_HEAD_HTML\fR is empty (otherwise warn and stay Report-Only).
-For public production, prefer \fBenforce\fR when HeadHTML is unused.
+Content-Security-Policy mode: empty defaults to \fBenforce\fR when
+\fBGGHSTATS_HEAD_HTML\fR is empty; set \fBreport-only\fR to keep Report-Only.
+\fBenforce\fR is ignored while HeadHTML is set (startup warn; stay Report-Only).
 .TP
 .B GGHSTATS_BADGE_PUBLIC
 Allow public badge SVG URLs (default: \fBtrue\fR).

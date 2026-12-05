@@ -7,6 +7,10 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-05
+
+Post-audit hardening after **v1.7.1** (Claude audit 2026-12-05, `#197`–`#212`).
+
 ### Fixed
 
 - **`serve --mcp` with HTML dashboard (`#197`):** register `/mcp` with explicit HTTP methods so Go 1.22+ ServeMux no longer panics against `GET /`.
@@ -839,7 +843,8 @@ Follow-up after yanked **v1.7.0**. Install this tag (or later), not `v1.7.0`.
 - Project naming and module path finalized as `gghstats` (binary, Docker image, `GGHSTATS_*` environment variables).
 - Toolchain and build base image aligned to Go **1.26.1**.
 
-[Unreleased]: https://github.com/hrodrig/gghstats/compare/v1.7.1...HEAD
+[Unreleased]: https://github.com/hrodrig/gghstats/compare/v1.7.2...HEAD
+[1.7.2]: https://github.com/hrodrig/gghstats/compare/v1.7.1...v1.7.2
 [1.7.1]: https://github.com/hrodrig/gghstats/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/hrodrig/gghstats/compare/v1.6.10...v1.7.0
 [1.6.10]: https://github.com/hrodrig/gghstats/compare/v1.6.9...v1.6.10
