@@ -1,5 +1,15 @@
 /* gghstats — neo-brutalist technical: JetBrains Mono, hard shadows, blueprint frames */
 
+:root,
+html[data-bs-theme="light"] {
+  color-scheme: light;
+}
+
+html[data-bs-theme="dark"],
+html[data-bs-theme="midnight"] {
+  color-scheme: dark;
+}
+
 body.app-brutalist {
   font-family: "JetBrains Mono", ui-monospace, "Cascadia Code", "Roboto Mono", Menlo, monospace;
   letter-spacing: -0.01em;
