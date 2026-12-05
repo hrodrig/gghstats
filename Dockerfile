@@ -2,7 +2,7 @@
 # Local / CI image (make docker-build, docker compose). Release images: Dockerfile.release + GoReleaser.
 # Runtime: distroless static Debian 13 (no shell/apk — smaller attack surface), same pattern as groot.
 # Digest pins refreshed by Dependabot (docker ecosystem). Index digests cover multi-arch.
-FROM --platform=$BUILDPLATFORM golang:1.27.4-bookworm@sha256:4fa7c968ba93f1635670522dbb01a2c78150443e1385746924566079f36570ea AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS builder
 
 # Pin module proxy so builds do not inherit a broken or empty GOPROXY from the host/BuildKit environment.
 ENV GOPROXY=https://proxy.golang.org,direct
