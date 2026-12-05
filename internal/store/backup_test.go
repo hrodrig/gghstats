@@ -158,3 +158,64 @@ func TestRestoreDBFileCreatesRollbackBak(t *testing.T) {
 		t.Fatalf("restored=%+v err=%v", sum, err)
 	}
 }
+
+func TestBackupLiveDBForRestoreIncludesWALContents(t *testing.T) {
+	dir := t.TempDir()
+	srcPath := filepath.Join(dir, "src.db")
+	s, err := Open(srcPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB().Exec("PRAGMA wal_autocheckpoint=0"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpsertRepo("o/r", "in-wal", 1, 0, 1, 0, 0, false, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	walInfo, err := os.Stat(srcPath + "-wal")
+	if err != nil || walInfo.Size() == 0 {
+		t.Fatalf("expected non-empty WAL before crash copy: err=%v", err)
+	}
+
+	livePath := filepath.Join(dir, "live.db")
+	if err := copyFile(srcPath, livePath); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyFile(srcPath+"-wal", livePath+"-wal"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(srcPath + "-shm"); err == nil {
+		if err := copyFile(srcPath+"-shm", livePath+"-shm"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.Close()
+
+	plainBak := filepath.Join(dir, "plain.bak")
+	if err := copyFile(livePath, plainBak); err != nil {
+		t.Fatal(err)
+	}
+	plain, err := Open(plainBak)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plainSum, err := plain.RepoByName("o/r")
+	plain.Close()
+	if err == nil && plainSum != nil && plainSum.Description == "in-wal" {
+		t.Fatal("plain main-file copy unexpectedly already has WAL row; test setup invalid")
+	}
+
+	if err := backupLiveDBForRestore(livePath); err != nil {
+		t.Fatalf("backupLiveDBForRestore: %v", err)
+	}
+	rollback := livePath + ".bak"
+	out, err := Open(rollback)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer out.Close()
+	sum, err := out.RepoByName("o/r")
+	if err != nil || sum == nil || sum.Description != "in-wal" {
+		t.Fatalf("rollback bak missing WAL contents: sum=%+v err=%v", sum, err)
+	}
+}

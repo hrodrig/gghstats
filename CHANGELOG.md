@@ -12,6 +12,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - **`serve --mcp` with HTML dashboard (`#197`):** register `/mcp` with explicit HTTP methods so Go 1.22+ ServeMux no longer panics against `GET /`.
 - **Whitelist fail-closed (`#198`):** invalid `GGHSTATS_WHITELIST` CIDR aborts `serve` instead of silently disabling the allowlist.
 - **Alert webhook logs (`#199`):** strip `url.Error` request URLs so Slack/Discord/Teams webhook secrets are not logged on delivery failure.
+- **Restore rollback copy (`#200`):** pre-restore `.bak` uses `VACUUM INTO` so dirty WAL contents are preserved before `-wal`/`-shm` are removed.
 
 ## [1.7.1] - 2026-12-05
 
