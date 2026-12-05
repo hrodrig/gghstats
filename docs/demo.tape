@@ -12,6 +12,8 @@ Output docs/demo.gif
 Require make
 
 Set Shell "bash"
+Env PS1 "\[\e[32m\]$ "
+Env PS0 "\[\e[0m\]"
 Set FontSize 14
 Set Width 960
 Set Height 640

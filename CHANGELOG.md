@@ -7,6 +7,21 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-05
+
+### Added
+
+- **Stable repository identity (`#86`):** `migrateV9` adds nullable unique `github_id` on `repos` and `repo_aliases`; `sync` detects renames/transfers by `repo.ID` and atomically migrates history across all tables; `/{owner}/{repo}` redirects known aliases with `301 Moved Permanently` when canonical repo is visible.
+- **Native MCP server (`#97`):** `gghstats mcp` (`--mode ro|rw`, `--transport stdio|sse|http`, `--addr`, `--token`, `--db`) and optional `/mcp` Streamable HTTP endpoint in `gghstats serve` (`--mcp`, `--mcp-mode`, `--mcp-token` / `GGHSTATS_MCP*`).
+
+### Changed
+
+- **Dashboard UI Modern Web Guidance (`#124`):** aligned CSS `color-scheme` with `light`/`dark`/`midnight`, improved `sync-token-modal` ARIA attributes and `aria-invalid` error state, honored `prefers-reduced-motion` in CSS and Chart.js, and added `100dvh` + `content-visibility: auto` on chart cards.
+
+### Fixed
+
+- **Release & CI:** grouped `github/codeql-action/*` in `.github/dependabot.yml`, switched `cosign sign-blob` in `.goreleaser.yaml` to `--bundle`, excluded `.tmp-gocache/**` from `make grype`, and skipped local signing in `make test-release`.
+
 ## [1.6.10] - 2026-11-22
 
 ### Fixed
