@@ -7,6 +7,11 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Documentation
+
+- **`SECURITY.md` (`#224`):** operator threat model, residual auth risks, and hardening checklist. Already on `develop`; ships with the next tag (parked **1.7.4**, not before Thu/Fri 2026-12-10/11).
+- **Plans:** hold further 1.7.x cuts so **1.7.3** can settle; park 1.7.4 hygiene and 1.8 leftovers from the 2026-12-06/07 audits.
+
 ## [1.7.3] - 2026-12-05
 
 ### Fixed

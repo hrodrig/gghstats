@@ -1,6 +1,6 @@
 # Plan — v1.7.0
 
-**Status:** **Tagged, then YANKED** — `v1.7.0` was cut on 2026-12-05 and pulled on GitHub (prerelease banner) because it shipped identity/MCP/security work incomplete. **Do not install `v1.7.0`**. Audit follow-ups ship in **v1.7.1** ([CHANGELOG.md](../CHANGELOG.md)). Further band work: [plan-v1.8.0.md](plan-v1.8.0.md).  
+**Status:** **1.7.x patches shipped** — `v1.7.0` yanked 2026-12-05 (**do not install**). Hardening in **v1.7.1** / **v1.7.2**; Chart.js blank-canvas fix in **v1.7.3** (current tagged pin). **Hold further 1.7.x cuts** so 1.7.3 can settle. Parked **v1.7.4** slice below (target Thu/Fri 2026-12-10/11). Feature band: [plan-v1.8.0.md](plan-v1.8.0.md).
 **Issues (band):** [#86](https://github.com/hrodrig/gghstats/issues/86) · [#97](https://github.com/hrodrig/gghstats/issues/97) · [#124](https://github.com/hrodrig/gghstats/issues/124)  
 **Constraint:** ~8k production installs — **zero silent history loss** on the identity track.
 
@@ -36,13 +36,35 @@ Three parallel tracks, one release band:
 
 | Tag | Allowed |
 |-----|---------|
-| **1.6.9** | Current production pin (Go 1.27.4); rollback target for identity migrate |
-| **1.7.0** | Identity (`migrateV9`) + MCP MVP + MWG P1–P2 — **this band** |
-| **1.7.x** | Patches: MWG P3–P4 leftovers, MCP tool polish, docs/tiny UX |
+| **1.6.9** | Historical rollback pin (pre-identity). |
+| **1.7.0** | Identity (`migrateV9`) + MCP MVP + MWG P1–P2 — **yanked**. |
+| **1.7.1–1.7.3** | Audit/identity/MCP harden + Chart.js canvas fix. **Current pin: 1.7.3**. |
+| **1.7.4** | Parked patch (see below). No new product surface. |
+| **1.7.x** | Further patches only if 1.7.3 needs a production fix. |
 | **1.8+ / later** | Optional `migrateV10` PK rebuild / DROP TEXT; MCP write tools if ever |
 | **2.0.0** | Line B — out of scope |
 
 DX-check / doctor / keyboard / shareable URL from [plan-v1.6.x.md](plan-v1.6.x.md) may follow as **1.7.x** after the three tracks above are green.
+
+---
+
+## 1.7.3 hold — parked 1.7.4 (do not cut yet)
+
+**v1.7.3** is the current tagged release (2026-12-05). Leave it in production. Do **not** bump `VERSION` or tag until **Thu/Fri 2026-12-10/11**, and only after an explicit ship OK.
+
+`SECURITY.md` threat model already landed on `develop` via [#224](https://github.com/hrodrig/gghstats/pull/224). It stays on `develop` until the 1.7.4 cut.
+
+Parked for that patch (Sonet audit 2026-12-07, validated; **no P0**):
+
+| Item | Why it is in 1.7.4 | Notes |
+|------|--------------------|-------|
+| `GGHSTATS_RATE_LIMIT_BURST` must be `>= 1` | Footgun: `0` makes `Allow()` always false | Default remains 20 |
+| `doGetWithRetry`: treat `ctx == nil` as background | Comment already claims this; `ctx.Err()` panics today if nil | Callers currently pass `context.Background()` |
+| GitHub client: send `Authorization` only when the request host matches `BaseURL` | Defense in depth on absolute `Link` pagination | GHE `/api/v3` still OK when host matches |
+| Optional: stop retrying when `X-RateLimit-Reset` / `Retry-After` wait `>= MaxDelay` | Avoid burning quota on primary GitHub limit | Changes retry tests; include only if we accept the behavior change |
+| CHANGELOG `[Unreleased]` | `SECURITY.md` + the fixes above | Docs-only for #224 until the cut |
+
+Out of 1.7.4 (track on [plan-v1.8.0.md](plan-v1.8.0.md)): limiter map cap / IPv6 `/64`, SQLite umask/`0600` before open, migrations in a transaction, reverse-proxy reserved prefixes + POST body cap, fuzz/property tests on auth+identity.
 
 ---
 

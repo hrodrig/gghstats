@@ -1,6 +1,6 @@
 # Plan — v1.8.0
 
-**Status:** **Open** — planning; topic PRs → `develop` only. Starts after **v1.7.1** (the patch that replaces the yanked `v1.7.0`; see [plan-v1.7.0.md](plan-v1.7.0.md)).
+**Status:** **Open** — planning; topic PRs → `develop` only. Current tagged pin is **v1.7.3**. A parked **v1.7.4** hygiene patch lives in [plan-v1.7.0.md](plan-v1.7.0.md) (hold until Thu/Fri 2026-12-10/11). This band starts feature work after that hold.
 
 Parent: [ROADMAP.md](../ROADMAP.md) · Spec: [SPEC.md](../SPEC.md) · Prior band: [plan-v1.7.0.md](plan-v1.7.0.md).
 
@@ -23,11 +23,26 @@ These are **not** release blockers for the post-yank **1.7.x** line; track them 
 | Item | Status | Notes |
 |------|--------|-------|
 | **#194 write-guard** (ex-#80) | Open | `upstream_stale` MVP shipped; finish write-guard / quarantine on frozen windows. |
-| **CSP nonces, upsert unification, `FilterFeatured` escaping, alias validation** | In progress (`#187`) | Landing in `[Unreleased]`; verify and close. |
-| **Workflow `concurrency:`, pinned `gocyclo`, forced `GOPROXY`** | In progress (`#187`) | CI hygiene; no user-facing impact. |
-| **BSD ports data layout** | In progress (`#187`) | OpenBSD aligned with FreeBSD (`/var/db/gghstats`, `/var/log/gghstats.log`); `testing/platforms` still uses `/var/lib/gghstats` for all hosts — revisit if BSD lab runs diverge. |
-| **`env.example` vs `docker-compose.yml`** | In progress (`#187`) | Compose passes the core vars; the rest are documented in `contrib/gghstats.env.example`. |
+| **CSP nonces, upsert unification, `FilterFeatured` escaping, alias validation** | Closed (`#187`, shipped **1.7.1**) | See CHANGELOG 1.7.1. |
+| **Workflow `concurrency:`, pinned `gocyclo`, forced `GOPROXY`** | Closed (`#187`, shipped **1.7.1**) | CI hygiene. |
+| **BSD ports data layout** | Closed for OpenBSD paths (`#187`) | `testing/platforms` still uses `/var/lib/gghstats` for all hosts — revisit if BSD lab runs diverge. |
+| **`env.example` vs `docker-compose.yml`** | Closed (`#187`) | Compose / env example aligned in 1.7.1. |
 | **Supply-chain leftovers (`#213`)** | Open | Pin grype digest; stricter `install.sh` cosign; README MCP addr; smoke serve matrix — keep out of feature slices. |
+
+## Leftovers from 2026-12-06/07 audits (not 1.7.3 blockers)
+
+**v1.7.3** stays the pin. No new P0. Items below wait for 1.8 unless they are pulled into the parked **1.7.4** patch listed in [plan-v1.7.0.md](plan-v1.7.0.md).
+
+| Item | Status | Notes |
+|------|--------|-------|
+| **Per-IP limiter map cap + IPv6 `/64` key** | Parked | Unbounded `sync.Map`; public bind + address rotation. Whitelist / loopback shrink the surface. |
+| **SQLite `umask(077)` or pre-create `0600`** | Parked | `chmod 0600` runs after open/migrate; local race vs umask. Dir is already `0700`. |
+| **Migrations + `PRAGMA user_version` in one transaction** | Parked | Current steps are idempotent (`IF NOT EXISTS` / `addColumnIfMissing`). Do this before `migrateV10` on #194. |
+| **Reverse-proxy reserved prefixes + POST body cap** | Parked | Reserve `/h2h`, `/settings`, `/export.jsonl`, `/featured`. `GET /h2h` vs `GET /h2h/` does **not** panic. Backends remain fully trusted (#203). |
+| **Fuzz / property tests on auth + identity middleware** | Parked | Grok 2026-12-06: freeze large-surface features; add tests. |
+| **CORS `Vary: Origin` on allow-list miss** | Parked | Default CORS is `*`. OPTIONS / public SPA token stay out (SPEC: BFF). |
+| **Badge width, `Shutdown` `sync.Once`, `Retry-After` vs `Period`** | Parked | Quality. |
+| **Do not treat as defects** | Closed vs SPEC | CORS OPTIONS for a public SPA; cookie `Secure` via `X-Forwarded-Proto` (already always `Secure`); `/api/repos` without `page` returns all (SPEC §3.3). |
 
 ## Product candidates (inspired by RepoEasy)
 
@@ -51,4 +66,5 @@ Priority for this band (or explicit defer with rationale):
 - [ ] #194 write-guard closed or explicitly deferred with rationale
 - [ ] #194 follow-ups (multi-token / `migrateV10`; spun from #86) scoped, or moved to a later band
 - [ ] RepoEasy-inspired candidates above: at least **Pri 1–3** scoped into issues (or deferred with rationale); stretch items parked or cut
+- [ ] 2026-12-06/07 audit leftovers above scoped, landed, or deferred with rationale
 - [ ] `plan ↔ ROADMAP ↔ SPEC ↔ CHANGELOG` in lockstep
