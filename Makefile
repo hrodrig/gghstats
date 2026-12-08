@@ -31,7 +31,7 @@ export GOPROXY
 
 LIMIT ?=
 
-.PHONY: build check-x-net-pin clean compose-down compose-up cover dist-freebsd dist-openbsd docker-build docker-build-amd64 docker-export-amd64 docker-run docker-scan gocyclo govulncheck grype help install install-man lint lint-fix port-freebsd-sync port-openbsd-sync release release-check security server server-metrics snapshot test test-platforms test-platforms-ping test-release tools
+.PHONY: build check-x-net-pin clean compose-down compose-up cover cover-patch-check dist-freebsd dist-openbsd docker-build docker-build-amd64 docker-export-amd64 docker-run docker-scan gocyclo govulncheck grype help install install-man lint lint-fix port-freebsd-sync port-openbsd-sync release release-check security server server-metrics snapshot test test-platforms test-platforms-ping test-release tools
 
 # Minimum golang.org/x/net for the whole module graph. Enforced with a replace
 # directive in go.mod: `go mod tidy` drops a plain require for a module whose
@@ -61,6 +61,7 @@ help:
 	@echo ""
 	@echo "$(YELLOW)Quality:$(RESET)"
 	@echo "  $(GREEN)cover$(RESET)            Run tests with coverage; fail if total < $(COVER_MIN_PERCENT)% (SPEC §6.1)"
+	@echo "  $(GREEN)cover-patch-check$(RESET) Fail if patch coverage on changed Go lines < $(COVER_MIN_PERCENT)% (needs coverage.out + BASE=sha)"
 	@echo "  $(GREEN)grype$(RESET)            Grype directory scan (excludes ./dist/**, ./gghstats)"
 	@echo "  $(GREEN)lint$(RESET)             Check gofmt, go vet, and x/net security pin"
 	@echo "  $(GREEN)lint-fix$(RESET)         Apply gofmt -s -w"
@@ -137,6 +138,13 @@ cover:
 	@total=$$(go tool cover -func=coverage.out | tail -1); echo "$$total"; \
 	pct=$$(echo "$$total" | awk '{print $$NF}' | tr -d '%'); \
 	awk -v p="$$pct" -v min="$(COVER_MIN_PERCENT)" 'BEGIN { if ((p+0) < (min+0)) { printf "coverage %s%% must be >= %s%% (SPEC §6.1)\n", p, min; exit 1 } }'
+
+# cover-patch-check: changed coverable Go lines >= COVER_MIN_PERCENT%. Needs coverage.out and BASE=<git-ref>.
+# Example: make cover && make cover-patch-check BASE=origin/develop
+cover-patch-check:
+	@test -n "$(BASE)" || (echo "Error: set BASE=<git-ref> (e.g. origin/develop)"; exit 2)
+	@test -f coverage.out || (echo "Error: coverage.out missing — run make cover first"; exit 2)
+	go run ./tools/cmd/coverpatch -profile=coverage.out -base="$(BASE)" -min=$(COVER_MIN_PERCENT)
 
 lint:
 	@$(MAKE) check-x-net-pin

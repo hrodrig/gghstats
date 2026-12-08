@@ -271,11 +271,6 @@ func handleRepoTrafficJSONExport(cfg Config) http.HandlerFunc {
 func writeJSONError(w http.ResponseWriter, code int, msg string) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(code)
-	// json.Marshal escapes <>& so err.Error() cannot break out of JSON into HTML.
-	b, err := json.Marshal(map[string]string{"error": msg})
-	if err != nil {
-		_, _ = w.Write([]byte(`{"error":"encode error"}`))
-		return
-	}
-	_, _ = w.Write(b)
+	// Encoder escapes <>& so err.Error() cannot break out of JSON into HTML (G705).
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
 }
