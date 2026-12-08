@@ -51,7 +51,9 @@ func maybeSetLocaleCookie(w http.ResponseWriter, r *http.Request, cfg Config) {
 	}
 	defaultSettings, _ := effectiveEditableSettings(cfg)
 	loc := i18n.ResolveLocale(r, defaultSettings.DefaultLocale, cfg.EnabledLocales)
-	http.SetCookie(w, &http.Cookie{
+	// HttpOnly intentionally omitted: settings UI writes this cookie from JS
+	// (web/static/app.js) after saving default_locale. Locale preference is not secret.
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // G124: client must set cookie; see comment above
 		Name:     i18n.CookieName,
 		Value:    loc,
 		Path:     "/",
