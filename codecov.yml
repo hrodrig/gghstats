@@ -1,18 +1,25 @@
-# https://docs.codecov.com/docs/codecov-yaml
-codecov:
-  require_ci_to_pass: yes
-
+# Codecov: PR comments / UI. Merge gate for patch coverage is CI
+# "Patch coverage gate (≥80%)" (tools/coverpatch), not codecov/patch status.
+# Project total remains gated by `make cover` (≥80%, SPEC §6.1).
+#
+# Do not set notify.wait_for_ci / require_ci_to_pass: third-party check suites
+# often stay "queued" forever.
 coverage:
   status:
     project:
       default:
-        # Align with SPEC §6.1 / make cover (COVER_MIN_PERCENT).
-        target: 80%
-        threshold: 0%
+        # Informational only — hard floor is CI "Coverage gate (≥80%, SPEC §6.1)".
+        informational: true
+        target: auto
     patch:
       default:
+        target: 80%
+        threshold: 0%
+        # Informational: hard gate is CI "Patch coverage gate (≥80%)".
         informational: true
+        only_pulls: true
 
 comment:
-  layout: "reach,diff,flags,files,footer"
+  layout: "reach,diff,flags,files"
   behavior: default
+  require_changes: false

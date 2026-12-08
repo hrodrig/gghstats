@@ -9,6 +9,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **JSON error encoding:** `writeJSONError` uses `json.Encoder` so dynamic `err.Error()` cannot break out of JSON into HTML (gosec G705).
+- **Install checksum verify:** require an exact checksum line for the downloaded artifact; drop `sha256sum --ignore-missing` fail-open on Linux.
+- **CI patch coverage gate (≥80%):** `tools/coverpatch` fails the workflow when changed coverable Go lines are below 80% (same pattern as pgwd). Codecov upload remains for PR comments; hard gate is the CI job.
 - **MCP HTTP timeouts:** `serveMCPHTTP` now sets `ReadTimeout`/`WriteTimeout`/`IdleTimeout` to match the dashboard HTTP server (30s/60s/120s), not only `ReadHeaderTimeout`.
 
 ### Documentation

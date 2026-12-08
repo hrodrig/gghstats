@@ -50,6 +50,10 @@
 !contrib/**
 contrib/man/man1/*.gz
 
+# CI helpers (patch coverage gate)
+!tools/
+!tools/**
+
 # Platform tests (Ansible); local inventory with secrets
 !testing/
 !testing/**
