@@ -206,6 +206,11 @@ func isCoverableGo(path string) bool {
 	if filepath.Base(path) == "doc.go" {
 		return false
 	}
+	// CI helpers under tools/ are gated by their own unit tests, not the
+	// product patch floor (avoids chicken-and-egg when landing coverpatch itself).
+	if path == "tools" || strings.HasPrefix(path, "tools/") {
+		return false
+	}
 	return true
 }
 

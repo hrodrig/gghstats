@@ -50,6 +50,22 @@ diff --git a/README.md b/README.md
 	}
 }
 
+func TestParseUnifiedDiff_skipsTools(t *testing.T) {
+	diff := `diff --git a/tools/coverpatch/coverpatch.go b/tools/coverpatch/coverpatch.go
+--- a/tools/coverpatch/coverpatch.go
++++ b/tools/coverpatch/coverpatch.go
+@@ -1,0 +2 @@
++func Helper() {}
+`
+	got, err := ParseUnifiedDiff(diff)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := got["tools/coverpatch/coverpatch.go"]; ok {
+		t.Fatal("tools/ must be skipped from product patch coverage")
+	}
+}
+
 func TestEvaluate_patchPct(t *testing.T) {
 	profile := map[string][]Block{
 		"internal/foo/bar.go": {
