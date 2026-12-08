@@ -216,13 +216,20 @@ func mcpRequestLooksForwarded(r *http.Request) bool {
 		strings.TrimSpace(r.Header.Get("Forwarded")) != ""
 }
 
+func newMCPHTTPServer(addr string, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+}
+
 func serveMCPHTTP(ctx context.Context, addr, token string, handler http.Handler) error {
 	h := mcpHTTPGuard(token, handler)
-	httpServer := &http.Server{
-		Addr:              addr,
-		Handler:           h,
-		ReadHeaderTimeout: 10 * time.Second,
-	}
+	httpServer := newMCPHTTPServer(addr, h)
 	errCh := make(chan error, 1)
 	go func() {
 		fmt.Fprintf(os.Stderr, "gghstats mcp listening on %s\n", addr)
