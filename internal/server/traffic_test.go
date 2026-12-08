@@ -102,6 +102,18 @@ func TestAPIRepoTrafficInvalidDays(t *testing.T) {
 	}
 }
 
+func TestWriteJSONErrorEscapesHTML(t *testing.T) {
+	w := httptest.NewRecorder()
+	writeJSONError(w, http.StatusBadRequest, `</script><img src=x onerror=alert(1)>`)
+	body := w.Body.String()
+	if strings.Contains(body, "<img") || strings.Contains(body, "</script>") {
+		t.Fatalf("raw HTML leaked into JSON body: %q", body)
+	}
+	if !strings.Contains(body, `\u003c`) {
+		t.Fatalf("expected JSON unicode escapes for < >, got %q", body)
+	}
+}
+
 func TestAPIRepoTrafficDaysExceedsMax(t *testing.T) {
 	db := testStore(t)
 	db.UpsertRepo("a/b", "", 0, 0, 0, 0, 0, false, false, "")
