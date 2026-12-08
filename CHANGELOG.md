@@ -9,6 +9,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Structured startup logs:** `logServerStartup` (and alert sink/rule counts) use slog attributes instead of `fmt.Sprintf` into the message (gosec G706).
+- **Locale cookie:** document why `HttpOnly` is omitted — settings UI sets `gghstats_locale` from JS; preference is not secret (gosec G124).
 - **JSON error encoding:** `writeJSONError` uses `json.Encoder` so dynamic `err.Error()` cannot break out of JSON into HTML (gosec G705).
 - **Install checksum verify:** require an exact checksum line for the downloaded artifact; drop `sha256sum --ignore-missing` fail-open on Linux.
 - **CI patch coverage gate (≥80%):** `tools/coverpatch` fails the workflow when changed coverable Go lines are below 80% (same pattern as pgwd). Codecov upload remains for PR comments; hard gate is the CI job.

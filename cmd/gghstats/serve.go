@@ -187,15 +187,15 @@ func logServerStartup(cfg serveConfig) {
 	}
 	listenAddr := cfg.Host + ":" + cfg.Port
 	metricsEnabled := envBool("GGHSTATS_METRICS", true)
-	slog.Info(fmt.Sprintf("gghstats v%s starting on %s (db=%s, filter=%s, sync=%s, log=%s, metrics=%s)",
-		version.Version,
-		listenAddr,
-		cfg.DB,
-		cfg.Filter,
-		cfg.SyncInterval,
-		lvl,
-		map[bool]string{true: "enabled", false: "disabled"}[metricsEnabled],
-	))
+	slog.Info("gghstats starting",
+		"version", version.Version,
+		"listen", listenAddr,
+		"db", cfg.DB,
+		"filter", cfg.Filter,
+		"sync", cfg.SyncInterval.String(),
+		"log", lvl,
+		"metrics", metricsEnabled,
+	)
 }
 
 func startCollector(cfg serveConfig) {
@@ -234,7 +234,7 @@ func loadAlertSenders() ([]alert.Sender, error) {
 		return nil, nil
 	}
 	senders := alert.BuildSenders(sinks, nil)
-	slog.Info(fmt.Sprintf("alerts enabled: %d sink(s) configured", len(senders)))
+	slog.Info("alerts enabled", "sinks", len(senders))
 	return senders, nil
 }
 
@@ -517,7 +517,7 @@ func configureSyncAlerts(ctx context.Context, cfg serveConfig, db *store.Store, 
 			PublicURL:        publicURL,
 		}, snap)
 	})
-	slog.Info(fmt.Sprintf("alerts: %d rule(s) will evaluate after sync", len(rules)))
+	slog.Info("alerts: rules will evaluate after sync", "rules", len(rules))
 }
 
 func seedDemoIfEnabled(db *store.Store, cfg serveConfig) error {
