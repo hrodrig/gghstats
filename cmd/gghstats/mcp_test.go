@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hrodrig/gghstats/internal/store"
 )
@@ -96,6 +97,100 @@ func TestMCPHTTPGuardRejectsForwardedWithoutToken(t *testing.T) {
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("forwarded without token: got %d, want 401", rec.Code)
+	}
+}
+
+func TestNewMCPHTTPServerTimeouts(t *testing.T) {
+	srv := newMCPHTTPServer("127.0.0.1:0", http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	if srv.ReadHeaderTimeout != 10*time.Second {
+		t.Fatalf("ReadHeaderTimeout = %v, want 10s", srv.ReadHeaderTimeout)
+	}
+	if srv.ReadTimeout != 30*time.Second {
+		t.Fatalf("ReadTimeout = %v, want 30s", srv.ReadTimeout)
+	}
+	if srv.WriteTimeout != 60*time.Second {
+		t.Fatalf("WriteTimeout = %v, want 60s", srv.WriteTimeout)
+	}
+	if srv.IdleTimeout != 120*time.Second {
+		t.Fatalf("IdleTimeout = %v, want 120s", srv.IdleTimeout)
+	}
+}
+
+func TestServeMCPHTTPShutdown(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- serveMCPHTTP(ctx, "127.0.0.1:0", "", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		}))
+	}()
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		// Give ListenAndServe a moment to bind before cancel.
+		time.Sleep(20 * time.Millisecond)
+		select {
+		case err := <-errCh:
+			t.Fatalf("serveMCPHTTP exited early: %v", err)
+		default:
+			cancel()
+			select {
+			case err := <-errCh:
+				if err != nil {
+					t.Fatalf("shutdown error: %v", err)
+				}
+				return
+			case <-time.After(5 * time.Second):
+				t.Fatal("serveMCPHTTP did not shut down")
+			}
+		}
+	}
+	cancel()
+	t.Fatal("serveMCPHTTP did not start in time")
+}
+
+func TestServeMCPTransport(t *testing.T) {
+	if err := serveMCPTransport(context.Background(), nil, "bogus", "", ""); err == nil {
+		t.Fatal("expected error for unsupported transport")
+	}
+
+	dbPath := filepath.Join(t.TempDir(), "gghstats.db")
+	st, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	srv := newMCPServer(st, false, store.ReportVisibility{}, mcpLimits{})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- serveMCPTransport(ctx, srv, "http", "127.0.0.1:0", "")
+	}()
+	time.Sleep(50 * time.Millisecond)
+	cancel()
+	select {
+	case err := <-errCh:
+		if err != nil {
+			t.Fatalf("http transport shutdown: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("http transport did not shut down")
+	}
+
+	ctx, cancel = context.WithCancel(context.Background())
+	go func() {
+		errCh <- serveMCPTransport(ctx, srv, "sse", "127.0.0.1:0", "")
+	}()
+	time.Sleep(50 * time.Millisecond)
+	cancel()
+	select {
+	case err := <-errCh:
+		if err != nil {
+			t.Fatalf("sse transport shutdown: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("sse transport did not shut down")
 	}
 }
 

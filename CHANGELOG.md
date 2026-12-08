@@ -7,6 +7,10 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **MCP HTTP timeouts:** `serveMCPHTTP` now sets `ReadTimeout`/`WriteTimeout`/`IdleTimeout` to match the dashboard HTTP server (30s/60s/120s), not only `ReadHeaderTimeout`.
+
 ### Documentation
 
 - **`SECURITY.md` (`#224`):** operator threat model, residual auth risks, and hardening checklist. Already on `develop`; ships with the next tag (parked **1.7.4**, not before Thu/Fri 2026-12-10/11).
