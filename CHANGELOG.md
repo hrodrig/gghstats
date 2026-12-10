@@ -7,6 +7,10 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- **GitHub client PAT scope (`#229`):** refuse absolute pagination `Link` URLs and HTTP redirects outside the configured API origin; attach `Authorization` only when the request host matches `BaseURL` (GHE `/api/v3` same-origin Links still work).
+
 ### Fixed
 
 - **Structured startup logs:** `logServerStartup` (and alert sink/rule counts) use slog attributes instead of `fmt.Sprintf` into the message (gosec G706).

@@ -3,9 +3,11 @@ package github
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"sync"
@@ -43,20 +45,52 @@ type Client struct {
 
 // NewClient returns a Client configured with the given token.
 func NewClient(token string) *Client {
-	return &Client{
+	c := &Client{
 		BaseURL:       defaultBaseURL,
 		Token:         token,
 		retryConfig:   DefaultRetry,
 		lastRateLimit: -1,
-		HTTPClient: &http.Client{
-			Timeout: 30 * time.Second,
-			Transport: &http.Transport{
-				MaxIdleConns:        16,
-				MaxIdleConnsPerHost: 4,
-				IdleConnTimeout:     90 * time.Second,
-			},
-		},
 	}
+	c.HTTPClient = &http.Client{
+		Timeout: 30 * time.Second,
+		Transport: &http.Transport{
+			MaxIdleConns:        16,
+			MaxIdleConnsPerHost: 4,
+			IdleConnTimeout:     90 * time.Second,
+		},
+		// Replaces the default redirect policy: keep the 10-hop cap and refuse
+		// leaving the configured API origin (defense in depth for PAT scope).
+		CheckRedirect: c.checkRedirect,
+	}
+	return c
+}
+
+// checkRedirect stops after 10 hops and refuses cross-origin redirects relative
+// to Client.BaseURL (read at redirect time so post-NewClient BaseURL changes apply).
+func (c *Client) checkRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	if c.BaseURL == "" || req.URL == nil {
+		return nil
+	}
+	if !sameAPIOrigin(c.BaseURL, req.URL.String()) {
+		return fmt.Errorf("refusing redirect outside API origin to %s", req.URL.Redacted())
+	}
+	return nil
+}
+
+// sameAPIOrigin reports whether target shares scheme+host with base (case-insensitive host).
+func sameAPIOrigin(baseRaw, targetRaw string) bool {
+	base, err := url.Parse(baseRaw)
+	if err != nil || base.Scheme == "" || base.Host == "" {
+		return false
+	}
+	target, err := url.Parse(targetRaw)
+	if err != nil || target.Scheme == "" || target.Host == "" {
+		return false
+	}
+	return strings.EqualFold(base.Scheme, target.Scheme) && strings.EqualFold(base.Host, target.Host)
 }
 
 // SetRetry overrides the retry policy for this client. Pass RetryConfig{}
@@ -236,7 +270,10 @@ func (c *Client) StargazersRecentCtx(ctx context.Context, repo string, maxNew in
 		if stop {
 			break
 		}
-		currentPath = nextPagePath(link)
+		currentPath, err = c.nextPageURL(link)
+		if err != nil {
+			return nil, fmt.Errorf("stargazers: %w", err)
+		}
 	}
 	return out, nil
 }
@@ -282,7 +319,8 @@ func (c *Client) doGet(ctx context.Context, path, accept string) (*http.Response
 	}
 	req.Header.Set("Accept", accept)
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-	if c.Token != "" {
+	// Attach the PAT only for the configured API origin (absolute Link / SSRF defense).
+	if c.Token != "" && c.shouldAuthorize(reqURL) {
 		req.Header.Set("Authorization", "Bearer "+c.Token)
 	}
 
@@ -292,6 +330,18 @@ func (c *Client) doGet(ctx context.Context, path, accept string) (*http.Response
 		return nil, err
 	}
 	return resp, nil
+}
+
+// shouldAuthorize is true for relative paths (resolved against BaseURL) or absolute
+// URLs whose scheme+host match BaseURL.
+func (c *Client) shouldAuthorize(reqURL string) bool {
+	if c.Token == "" {
+		return false
+	}
+	if !strings.HasPrefix(reqURL, "http://") && !strings.HasPrefix(reqURL, "https://") {
+		return true
+	}
+	return sameAPIOrigin(c.BaseURL, reqURL)
 }
 
 // getPaginated follows Link headers to collect all pages into a single slice.
@@ -332,7 +382,10 @@ func (c *Client) getPaginatedCtx(ctx context.Context, path, accept string, dest 
 
 		allRaw = append(allRaw, page...)
 
-		currentPath = nextPagePath(resp.Header.Get("Link"))
+		currentPath, err = c.nextPageURL(resp.Header.Get("Link"))
+		if err != nil {
+			return err
+		}
 	}
 
 	combined, err := json.Marshal(allRaw)
@@ -354,4 +407,19 @@ func nextPagePath(linkHeader string) string {
 	}
 	// Prefer the absolute Link URL so GHE bases with /api/v3 are not doubled.
 	return matches[1]
+}
+
+// nextPageURL extracts rel="next" and refuses absolute URLs outside Client.BaseURL's origin.
+func (c *Client) nextPageURL(linkHeader string) (string, error) {
+	next := nextPagePath(linkHeader)
+	if next == "" {
+		return "", nil
+	}
+	if !strings.HasPrefix(next, "http://") && !strings.HasPrefix(next, "https://") {
+		return next, nil
+	}
+	if !sameAPIOrigin(c.BaseURL, next) {
+		return "", fmt.Errorf("refusing pagination Link outside API origin %q", next)
+	}
+	return next, nil
 }
