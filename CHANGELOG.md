@@ -9,6 +9,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Security
 
+- **Go toolchain 1.27.4 → 1.27.5** in `go.mod` and in the container image (`golang:1.27.5-bookworm`). Clears standard-library advisories GO-2026-7052, GO-2026-7051, GO-2026-7049, GO-2026-7038, and GO-2026-7037.
 - **Alert HTTP redirects (`#231`):** the default notify client does not follow `3xx` responses, so a webhook URL with a path secret is not sent as `Referer` to another host.
 - **GitHub client PAT scope (`#229`):** refuse absolute pagination `Link` URLs and HTTP redirects outside the configured API origin; attach `Authorization` only when the request host matches `BaseURL` (GHE `/api/v3` same-origin Links still work).
 
