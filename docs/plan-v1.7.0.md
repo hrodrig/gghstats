@@ -1,6 +1,6 @@
 # Plan — v1.7.0
 
-**Status:** **1.7.x patches shipped** — `v1.7.0` yanked 2026-12-05 (**do not install**). Hardening in **v1.7.1** / **v1.7.2**; Chart.js blank-canvas fix in **v1.7.3** (current tagged pin). **Hold further 1.7.x cuts** so 1.7.3 can settle. Parked **v1.7.4** slice below (target Thu/Fri 2026-12-10/11). Feature band: [plan-v1.8.0.md](plan-v1.8.0.md).
+**Status:** **1.7.x patches shipped** — `v1.7.0` yanked 2026-12-05 (**do not install**). Hardening in **v1.7.1** / **v1.7.2**; Chart.js blank-canvas fix in **v1.7.3** (current tagged pin). **Hold further 1.7.x cuts** so 1.7.3 can settle. Parked **v1.7.4** slice below (target Thu/Fri 2026-12-10/11; implementation still waits for explicit ship OK). Feature band: [plan-v1.8.0.md](plan-v1.8.0.md).
 **Issues (band):** [#86](https://github.com/hrodrig/gghstats/issues/86) · [#97](https://github.com/hrodrig/gghstats/issues/97) · [#124](https://github.com/hrodrig/gghstats/issues/124)  
 **Constraint:** ~8k production installs — **zero silent history loss** on the identity track.
 
@@ -54,17 +54,24 @@ DX-check / doctor / keyboard / shareable URL from [plan-v1.6.x.md](plan-v1.6.x.m
 
 `SECURITY.md` threat model already landed on `develop` via [#224](https://github.com/hrodrig/gghstats/pull/224). It stays on `develop` until the 1.7.4 cut.
 
-Parked for that patch (Sonet audit 2026-12-07, validated; **no P0**):
+Parked for that patch (Sonet audit 2026-12-07, validated; **no P0**). Small confirmed items from the Fable audit of `develop` `1197789` (2026-12-10) join this slice. Code for the new rows is not started yet.
 
 | Item | Why it is in 1.7.4 | Notes |
 |------|--------------------|-------|
-| `GGHSTATS_RATE_LIMIT_BURST` must be `>= 1` | Footgun: `0` makes `Allow()` always false | Default remains 20 |
+| `GGHSTATS_RATE_LIMIT_BURST` must be `>= 1` | Footgun: `0` makes `Allow()` always false | Default remains 20. Reconfirmed 2026-12-10. |
 | `doGetWithRetry`: treat `ctx == nil` as background | Comment already claims this; `ctx.Err()` panics today if nil | Callers currently pass `context.Background()` |
-| GitHub client: send `Authorization` only when the request host matches `BaseURL` | Defense in depth on absolute `Link` pagination | GHE `/api/v3` still OK when host matches |
+| GitHub client: send `Authorization` only when the request host matches `BaseURL` | Defense in depth on absolute `Link` pagination | **Landed on `develop`** with `#229` / `#232` / `#233`. Ships with the next tag. |
 | Optional: stop retrying when `X-RateLimit-Reset` / `Retry-After` wait `>= MaxDelay` | Avoid burning quota on primary GitHub limit | Changes retry tests; include only if we accept the behavior change |
-| CHANGELOG `[Unreleased]` | `SECURITY.md` + the fixes above | Docs-only for #224 until the cut |
+| Reverse proxy: apply injected headers in `Rewrite`, not `Director` | A client `Connection` header can drop headers added in `Director` before they reach the backend | Strongest confirmed finding from 2026-12-10. Fix the debug log in the same change: it currently records the rewritten path as both `from` and `to`. |
+| Redact `github_pat_` in GitHub client errors | Current regex covers only `gh[pousr]_` classic tokens | Keep the existing classic-token redaction. |
+| Atomic Settings write | `saveLocked` uses `os.WriteFile`; a cut mid-write can leave corrupt JSON and fail the next load | Temp file + rename, mode `0600`. Presentation settings only. |
+| Recover panics in `afterSync` | Alert evaluation runs without `recover`; a panic stops the process | Log the panic and keep serving. |
+| Warn on invalid `GGHSTATS_MCP_MAX_DAYS` / `GGHSTATS_MCP_MAX_ROWS` | Invalid env values fall back to defaults with no log | Match the invalid-env warning already used by `serve`. CLI flags already reject non-positive values. |
+| CHANGELOG `[Unreleased]` | `SECURITY.md`, the fixes above, and the `#229`–`#233` security follow-ups already on `develop` | Docs-only for #224 until the cut |
 
-Out of 1.7.4 (track on [plan-v1.8.0.md](plan-v1.8.0.md)): limiter map cap / IPv6 `/64`, SQLite umask/`0600` before open, migrations in a transaction, reverse-proxy reserved prefixes + POST body cap, fuzz/property tests on auth+identity.
+Out of 1.7.4 (track on [plan-v1.8.0.md](plan-v1.8.0.md)): limiter map cap / IPv6 `/64`, SQLite umask/`0600` before open, migrations in a transaction, reverse-proxy reserved prefixes + POST body cap, fuzz/property tests on auth+identity, MCP stream `WriteTimeout`, standalone MCP Bearer rate limit and loopback `Host`/`Origin` checks, Settings session revocation and a dedicated HMAC key, limiter `Shutdown` `sync.Once`, `Retry-After` vs `Period`, `SetMetrics` mutex, and sync `lastError` redaction.
+
+Not defects (do not schedule): Settings session issuance without a handler-local token check — `POST /api/v1/settings/session` is wrapped in `apiMiddleware` and requires `x-api-token`. Prefer `GGHSTATS_GITHUB_TOKEN` / `GGHSTATS_MCP_TOKEN` over `--token` / `--mcp-token` as operator guidance; keep the flags. Unescaped `owner/name` in GitHub paths stays defense in depth while `NormalizeRepoFullName` and GitHub-sourced names remain the inputs.
 
 ---
 
