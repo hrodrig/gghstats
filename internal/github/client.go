@@ -268,12 +268,14 @@ func (c *Client) StargazersRecentCtx(ctx context.Context, repo string, maxNew in
 		}
 		if resp.StatusCode != http.StatusOK {
 			msg := readHTTPErrBody(resp.Body)
-			resp.Body.Close() // #nosec G104 -- close error is not actionable on this path
+			// #nosec G104 -- close error is not actionable on this path
+			resp.Body.Close()
 			return nil, fmt.Errorf("stargazers: HTTP %d: %s", resp.StatusCode, msg)
 		}
 		var page []Star
 		if err := json.NewDecoder(resp.Body).Decode(&page); err != nil {
-			resp.Body.Close() // #nosec G104 -- close error is not actionable on this path
+			// #nosec G104 -- close error is not actionable on this path
+			resp.Body.Close()
 			return nil, fmt.Errorf("stargazers: %w", err)
 		}
 		link := resp.Header.Get("Link")
@@ -375,13 +377,15 @@ func (c *Client) getPaginatedCtx(ctx context.Context, path, accept string, dest 
 
 		if resp.StatusCode != http.StatusOK {
 			msg := readHTTPErrBody(resp.Body)
-			resp.Body.Close() // #nosec G104 -- close error is not actionable on this path
+			// #nosec G104 -- close error is not actionable on this path
+			resp.Body.Close()
 			return fmt.Errorf("HTTP %d: %s", resp.StatusCode, msg)
 		}
 
 		var page []json.RawMessage
 		if err := json.NewDecoder(resp.Body).Decode(&page); err != nil {
-			resp.Body.Close() // #nosec G104 -- close error is not actionable on this path
+			// #nosec G104 -- close error is not actionable on this path
+			resp.Body.Close()
 			return err
 		}
 		resp.Body.Close() // #nosec G104 -- close error is not actionable after the body is consumed

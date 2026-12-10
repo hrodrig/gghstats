@@ -113,7 +113,8 @@ func smtpAuth(host, username, password string) smtp.Auth {
 func (s *SMTP) tlsConfig() *tls.Config {
 	cfg := &tls.Config{ServerName: s.Host, MinVersion: tls.VersionTLS12}
 	if s.SkipVerify {
-		cfg.InsecureSkipVerify = true // #nosec G402 -- operator opt-in for lab / self-signed
+		// #nosec G402 -- operator opt-in for lab / self-signed
+		cfg.InsecureSkipVerify = true
 	}
 	return cfg
 }

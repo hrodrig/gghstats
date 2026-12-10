@@ -165,7 +165,8 @@ func copyFile(src, dst string) error {
 		return fmt.Errorf("create %s: %w", dst, err)
 	}
 	if _, err := io.Copy(out, in); err != nil {
-		out.Close() // #nosec G104 -- close error is not actionable while returning the copy error
+		// #nosec G104 -- close error is not actionable while returning the copy error
+		out.Close()
 		return fmt.Errorf("copy %s: %w", dst, err)
 	}
 	if err := out.Close(); err != nil {

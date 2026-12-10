@@ -43,7 +43,8 @@ func Open(path string) (*Store, error) {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
 	if err := chmodDBFiles(path); err != nil {
-		db.Close() // #nosec G104 -- close error is not actionable while returning the chmod error
+		// #nosec G104 -- close error is not actionable while returning the chmod error
+		db.Close()
 		return nil, err
 	}
 	return s, nil
