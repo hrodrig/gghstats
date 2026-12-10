@@ -225,6 +225,15 @@ func (m *SettingsManager) saveLocked(values EditableSettings) error {
 	return writeSettingsFile(m.path, raw)
 }
 
+// File operations used by writeSettingsFile. Tests may stub them to exercise
+// error cleanup that the real filesystem rarely fails.
+var (
+	chmodSettingsFile  = (*os.File).Chmod
+	writeSettingsBytes = (*os.File).Write
+	syncSettingsFile   = (*os.File).Sync
+	closeSettingsFile  = (*os.File).Close
+)
+
 func writeSettingsFile(path string, raw []byte) error {
 	dir := filepath.Dir(path)
 	tmp, err := os.CreateTemp(dir, ".settings-*.tmp")
@@ -238,19 +247,19 @@ func writeSettingsFile(path string, raw []byte) error {
 			_ = os.Remove(tmpName)
 		}
 	}()
-	if err := tmp.Chmod(0o600); err != nil {
-		_ = tmp.Close()
+	if err := chmodSettingsFile(tmp, 0o600); err != nil {
+		_ = closeSettingsFile(tmp)
 		return err
 	}
-	if _, err := tmp.Write(raw); err != nil {
-		_ = tmp.Close()
+	if _, err := writeSettingsBytes(tmp, raw); err != nil {
+		_ = closeSettingsFile(tmp)
 		return err
 	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
+	if err := syncSettingsFile(tmp); err != nil {
+		_ = closeSettingsFile(tmp)
 		return err
 	}
-	if err := tmp.Close(); err != nil {
+	if err := closeSettingsFile(tmp); err != nil {
 		return err
 	}
 	if err := os.Rename(tmpName, path); err != nil {

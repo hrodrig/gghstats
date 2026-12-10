@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -148,6 +149,76 @@ func TestWriteSettingsFileErrors(t *testing.T) {
 		if strings.HasPrefix(entry.Name(), ".settings-") {
 			t.Fatalf("temp file left behind: %s", entry.Name())
 		}
+	}
+}
+
+func TestWriteSettingsFileOperationErrors(t *testing.T) {
+	want := errors.New("settings write failed")
+	tests := []struct {
+		name string
+		stub func()
+	}{
+		{
+			name: "chmod failure",
+			stub: func() {
+				chmodSettingsFile = func(*os.File, os.FileMode) error { return want }
+			},
+		},
+		{
+			name: "write failure",
+			stub: func() {
+				writeSettingsBytes = func(*os.File, []byte) (int, error) { return 0, want }
+			},
+		},
+		{
+			name: "sync failure",
+			stub: func() {
+				syncSettingsFile = func(*os.File) error { return want }
+			},
+		},
+		{
+			name: "close failure",
+			stub: func() {
+				closeSettingsFile = func(f *os.File) error {
+					_ = f.Close()
+					return want
+				}
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			origChmod := chmodSettingsFile
+			origWrite := writeSettingsBytes
+			origSync := syncSettingsFile
+			origClose := closeSettingsFile
+			t.Cleanup(func() {
+				chmodSettingsFile = origChmod
+				writeSettingsBytes = origWrite
+				syncSettingsFile = origSync
+				closeSettingsFile = origClose
+			})
+			tt.stub()
+
+			dir := t.TempDir()
+			target := filepath.Join(dir, "settings.json")
+			if err := writeSettingsFile(target, []byte("{}\n")); !errors.Is(err, want) {
+				t.Fatalf("err = %v, want %v", err, want)
+			}
+			if _, err := os.Stat(target); !os.IsNotExist(err) {
+				t.Fatalf("destination should stay absent after %s, stat err=%v", tt.name, err)
+			}
+			entries, err := os.ReadDir(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, entry := range entries {
+				if strings.HasPrefix(entry.Name(), ".settings-") {
+					t.Fatalf("temp file left behind after %s: %s", tt.name, entry.Name())
+				}
+			}
+		})
 	}
 }
 
