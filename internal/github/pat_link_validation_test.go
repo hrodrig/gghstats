@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestSameAPIOrigin(t *testing.T) {
@@ -25,6 +26,9 @@ func TestSameAPIOrigin(t *testing.T) {
 		{"https://api.github.com", "http://api.github.com/user/repos?page=2", false},
 		{"https://API.GitHub.com", "https://api.github.com/x", true},
 		{"not-a-url", "https://api.github.com/x", false},
+		{"https://api.github.com", "://bad", false},
+		{"https://api.github.com", "/relative-only", false},
+		{"https://api.github.com", "", false},
 	}
 	for _, tt := range tests {
 		if got := sameAPIOrigin(tt.base, tt.target); got != tt.want {
@@ -48,6 +52,88 @@ func TestNextPageURLRejectsCrossOrigin(t *testing.T) {
 	_, err = c.nextPageURL(`<https://evil.example/user/repos?page=2>; rel="next"`)
 	if err == nil {
 		t.Fatal("expected error for cross-origin Link")
+	}
+
+	rel, err := c.nextPageURL(`</user/repos?page=2>; rel="next"`)
+	if err != nil {
+		t.Fatalf("relative: %v", err)
+	}
+	if rel != "/user/repos?page=2" {
+		t.Fatalf("relative next = %q", rel)
+	}
+
+	empty, err := c.nextPageURL("")
+	if err != nil || empty != "" {
+		t.Fatalf("empty Link: next=%q err=%v", empty, err)
+	}
+}
+
+func TestShouldAuthorize(t *testing.T) {
+	c := NewClient("")
+	c.BaseURL = "https://api.github.com"
+	if c.shouldAuthorize("/user/repos") {
+		t.Fatal("empty token must not authorize")
+	}
+	c.Token = "tok"
+	if !c.shouldAuthorize("/user/repos") {
+		t.Fatal("relative path should authorize against BaseURL")
+	}
+	if !c.shouldAuthorize("https://api.github.com/user/repos") {
+		t.Fatal("same-origin absolute should authorize")
+	}
+	if c.shouldAuthorize("https://evil.example/x") {
+		t.Fatal("off-origin absolute must not authorize")
+	}
+}
+
+func TestCheckRedirectAllowsSameOriginAndCapsHops(t *testing.T) {
+	c := NewClient("tok")
+	c.BaseURL = "https://api.github.com"
+
+	req, err := http.NewRequest(http.MethodGet, "https://api.github.com/user/repos?page=2", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	via := []*http.Request{req}
+	if err := c.checkRedirect(req, via); err != nil {
+		t.Fatalf("same-origin redirect: %v", err)
+	}
+
+	c.BaseURL = ""
+	if err := c.checkRedirect(req, via); err != nil {
+		t.Fatalf("empty BaseURL should allow: %v", err)
+	}
+
+	c.BaseURL = "https://api.github.com"
+	via10 := make([]*http.Request, 10)
+	for i := range via10 {
+		via10[i] = req
+	}
+	if err := c.checkRedirect(req, via10); err == nil || !strings.Contains(err.Error(), "stopped after 10 redirects") {
+		t.Fatalf("hop cap error = %v", err)
+	}
+}
+
+func TestStargazersRecentRejectsCrossOriginLink(t *testing.T) {
+	evil := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Fatal("evil host must not be contacted")
+	}))
+	t.Cleanup(evil.Close)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Link", fmt.Sprintf(`<%s/repos/o/r/stargazers?page=2>; rel="next"`, evil.URL))
+		_ = json.NewEncoder(w).Encode([]Star{{StarredAt: time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)}})
+	}))
+	t.Cleanup(srv.Close)
+
+	c := NewClient("tok")
+	c.BaseURL = srv.URL
+	c.SetRetry(RetryConfig{})
+
+	_, err := c.StargazersRecent("o/r", 0, time.Time{})
+	if err == nil || !strings.Contains(err.Error(), "refusing pagination Link") {
+		t.Fatalf("error = %v", err)
 	}
 }
 
