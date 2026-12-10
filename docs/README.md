@@ -42,3 +42,5 @@ PATH="$(go env GOPATH)/bin:$PATH" bash -c "vhs docs/demo.tape"
 ```
 
 Commit an updated `docs/demo.gif` when the tape or CLI surface changes in a user-visible way.
+
+Keep the recording free of the recorder's local filesystem. `docs/demo.tape` sets `GGHSTATS_DB` to `./data/gghstats.db` so help text does not print an absolute home-directory path. Do not add `fetch -h`, `report -h`, `export -h`, `backup -h`, `restore -h`, or `mcp -h` unless that relative path is set.

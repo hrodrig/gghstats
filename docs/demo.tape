@@ -6,6 +6,9 @@
 # Use bash -c (not bare vhs from zsh).
 #
 # Requires: vhs (https://github.com/charmbracelet/vhs), make, Go toolchain.
+#
+# Do not record commands that print the host filesystem, such as an absolute
+# default DB path under the recorder's home directory. Keep GGHSTATS_DB relative.
 
 Output docs/demo.gif
 
@@ -14,6 +17,10 @@ Require make
 Set Shell "bash"
 Env PS1 "\[\e[32m\]$ "
 Env PS0 "\[\e[0m\]"
+# Relative DB path so flag help prints ./data/gghstats.db instead of the host config directory.
+Env GGHSTATS_DB "./data/gghstats.db"
+# Keep a token default out of help text if a later step prints flag defaults.
+Env GGHSTATS_GITHUB_TOKEN ""
 Set FontSize 14
 Set Width 960
 Set Height 640
