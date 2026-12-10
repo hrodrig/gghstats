@@ -80,7 +80,8 @@ func (c *Client) checkRedirect(req *http.Request, via []*http.Request) error {
 	return nil
 }
 
-// sameAPIOrigin reports whether target shares scheme+host with base (case-insensitive host).
+// sameAPIOrigin reports whether target shares scheme+host with base.
+// Default ports are normalized so https://host and https://host:443 match (#233).
 func sameAPIOrigin(baseRaw, targetRaw string) bool {
 	base, err := url.Parse(baseRaw)
 	if err != nil || base.Scheme == "" || base.Host == "" {
@@ -90,7 +91,30 @@ func sameAPIOrigin(baseRaw, targetRaw string) bool {
 	if err != nil || target.Scheme == "" || target.Host == "" {
 		return false
 	}
-	return strings.EqualFold(base.Scheme, target.Scheme) && strings.EqualFold(base.Host, target.Host)
+	if !strings.EqualFold(base.Scheme, target.Scheme) {
+		return false
+	}
+	return originHost(base) == originHost(target)
+}
+
+func originHost(u *url.URL) string {
+	host := strings.ToLower(u.Hostname())
+	port := u.Port()
+	if port == "" || isDefaultPort(u.Scheme, port) {
+		return host
+	}
+	return host + ":" + port
+}
+
+func isDefaultPort(scheme, port string) bool {
+	switch strings.ToLower(scheme) {
+	case "https":
+		return port == "443"
+	case "http":
+		return port == "80"
+	default:
+		return false
+	}
 }
 
 // SetRetry overrides the retry policy for this client. Pass RetryConfig{}
@@ -310,7 +334,7 @@ func (c *Client) doGet(ctx context.Context, path, accept string) (*http.Response
 	}
 	reqURL := path
 	if !strings.HasPrefix(path, "http://") && !strings.HasPrefix(path, "https://") {
-		reqURL = c.BaseURL + path
+		reqURL = joinAPIPath(c.BaseURL, path)
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
@@ -422,4 +446,22 @@ func (c *Client) nextPageURL(linkHeader string) (string, error) {
 		return "", fmt.Errorf("refusing pagination Link outside API origin %q", next)
 	}
 	return next, nil
+}
+
+// joinAPIPath resolves a relative API path against BaseURL without doubling a
+// GHE prefix such as /api/v3 when the Link already includes that prefix (#232).
+func joinAPIPath(baseRaw, path string) string {
+	if !strings.HasPrefix(path, "/") {
+		return baseRaw + path
+	}
+	base, err := url.Parse(baseRaw)
+	if err != nil || base.Scheme == "" || base.Host == "" {
+		return baseRaw + path
+	}
+	prefix := strings.TrimRight(base.EscapedPath(), "/")
+	pathOnly, _, _ := strings.Cut(path, "?")
+	if prefix != "" && prefix != "/" && (pathOnly == prefix || strings.HasPrefix(pathOnly, prefix+"/")) {
+		return base.Scheme + "://" + base.Host + path
+	}
+	return strings.TrimRight(baseRaw, "/") + path
 }
