@@ -66,9 +66,13 @@ func NewRateLimiter(cfg RateLimitConfig) *RateLimiter {
 			"requests", cfg.Requests, "period", cfg.Period)
 		r = rate.Inf
 	}
+	burst := cfg.Burst
+	if burst < 1 {
+		burst = DefaultRateLimitConfig().Burst
+	}
 	rl := &RateLimiter{
 		rate:    r,
-		burst:   cfg.Burst,
+		burst:   burst,
 		maxIdle: 5 * time.Minute,
 		done:    make(chan struct{}),
 	}
@@ -224,7 +228,7 @@ func ParseRateLimitEnv() RateLimitConfig {
 	}
 
 	if v := strings.TrimSpace(os.Getenv("GGHSTATS_RATE_LIMIT_BURST")); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+		if n, err := strconv.Atoi(v); err == nil && n >= 1 {
 			cfg.Burst = n
 		}
 	}

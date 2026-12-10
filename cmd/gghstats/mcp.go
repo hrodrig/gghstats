@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -51,6 +52,7 @@ func (l mcpLimits) withDefaults() mcpLimits {
 }
 
 // envPositiveInt parses a positive integer env var; empty or invalid values use fallback.
+// Invalid non-empty values log a warning, matching serve env parsing.
 func envPositiveInt(key string, fallback int) int {
 	v := strings.TrimSpace(os.Getenv(key))
 	if v == "" {
@@ -58,6 +60,7 @@ func envPositiveInt(key string, fallback int) int {
 	}
 	n, err := strconv.Atoi(v)
 	if err != nil || n <= 0 {
+		slog.Warn("invalid env value, using default", "var", key, "value", v, "default", fallback)
 		return fallback
 	}
 	return n

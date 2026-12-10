@@ -235,6 +235,16 @@ func TestCoordinatorFinishRunDirect(t *testing.T) {
 	}
 }
 
+func TestCoordinatorAfterSyncPanicIsRecovered(t *testing.T) {
+	c := NewCoordinator(nil, nil, Options{})
+	c.SetAfterSync(func(RunResult) { panic("alert boom") })
+	c.markRunningLocked("all", "")
+	c.finishRun(RunResult{Success: true}, nil)
+	if c.Status().Running {
+		t.Fatal("sync should finish after afterSync panic")
+	}
+}
+
 func TestCoordinatorSetAfterSync(t *testing.T) {
 	c := NewCoordinator(nil, nil, Options{})
 	called := false

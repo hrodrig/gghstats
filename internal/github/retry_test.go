@@ -11,6 +11,27 @@ import (
 	"time"
 )
 
+func TestDoGetWithRetryNilContextUsesBackground(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+
+	c := NewClient("tok")
+	c.BaseURL = srv.URL
+	c.SetRetry(RetryConfig{MaxAttempts: 1, BaseDelay: time.Millisecond, MaxDelay: 10 * time.Millisecond})
+
+	resp, err := c.doGetWithRetry(nil, "/x", "application/vnd.github+json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp == nil {
+		t.Fatal("expected response")
+	}
+	_ = resp.Body.Close()
+}
+
 func TestRetrySuccessFirstAttempt(t *testing.T) {
 	calls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

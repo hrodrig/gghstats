@@ -1,6 +1,6 @@
 # Plan — v1.8.0
 
-**Status:** **Open** — planning; topic PRs → `develop` only. Current tagged pin is **v1.7.3**. A parked **v1.7.4** hygiene patch lives in [plan-v1.7.0.md](plan-v1.7.0.md) (hold until Thu/Fri 2026-12-10/11). This band starts feature work after that hold.
+**Status:** **Open** — planning; topic PRs → `develop` only. Current tagged pin is **v1.7.3**. A parked **v1.7.4** hygiene patch lives in [plan-v1.7.0.md](plan-v1.7.0.md) (hold until Thu/Fri 2026-12-10/11; ship still needs explicit OK). This band starts feature work after that hold.
 
 Parent: [ROADMAP.md](../ROADMAP.md) · Spec: [SPEC.md](../SPEC.md) · Prior band: [plan-v1.7.0.md](plan-v1.7.0.md).
 
@@ -38,11 +38,31 @@ These are **not** release blockers for the post-yank **1.7.x** line; track them 
 | **Per-IP limiter map cap + IPv6 `/64` key** | Parked | Unbounded `sync.Map`; public bind + address rotation. Whitelist / loopback shrink the surface. |
 | **SQLite `umask(077)` or pre-create `0600`** | Parked | `chmod 0600` runs after open/migrate; local race vs umask. Dir is already `0700`. |
 | **Migrations + `PRAGMA user_version` in one transaction** | Parked | Current steps are idempotent (`IF NOT EXISTS` / `addColumnIfMissing`). Do this before `migrateV10` on #194. |
-| **Reverse-proxy reserved prefixes + POST body cap** | Parked | Reserve `/h2h`, `/settings`, `/export.jsonl`, `/featured`. `GET /h2h` vs `GET /h2h/` does **not** panic. Backends remain fully trusted (#203). |
+| **Reverse-proxy reserved prefixes + POST body cap** | Parked | Reserve `/h2h`, `/settings`, `/export.jsonl`, `/featured`, `/robots.txt`, and `/sitemap.xml`. `GET /h2h` vs `GET /h2h/` does **not** panic. Mounts are prefix-plus-slash, so exact app routes are not replaced today. Backends remain fully trusted (#203). Add proxy timeouts with the body cap. |
 | **Fuzz / property tests on auth + identity middleware** | Parked | Grok 2026-12-06: freeze large-surface features; add tests. |
 | **CORS `Vary: Origin` on allow-list miss** | Parked | Default CORS is `*`. OPTIONS / public SPA token stay out (SPEC: BFF). |
-| **Badge width, `Shutdown` `sync.Once`, `Retry-After` vs `Period`** | Parked | Quality. |
+| **Badge width, `Shutdown` `sync.Once`, `Retry-After` vs `Period`** | Parked | Quality. Reconfirmed 2026-12-10: a second `Shutdown()` panics; `Retry-After` stays the fixed value `60`. |
 | **Do not treat as defects** | Closed vs SPEC | CORS OPTIONS for a public SPA; cookie `Secure` via `X-Forwarded-Proto` (already always `Secure`); `/api/repos` without `page` returns all (SPEC §3.3). |
+
+## Leftovers from the 2026-12-10 audit (not 1.7.4)
+
+Validated against `develop` `1197789`. No confirmed critical auth bypass. Small patch items are listed on the parked **1.7.4** slice in [plan-v1.7.0.md](plan-v1.7.0.md). The rows below need a behavior choice or are quality work for this band.
+
+| Item | Status | Notes |
+|------|--------|-------|
+| **MCP HTTP `WriteTimeout` of 60s cuts long streams** | Parked | Standalone `gghstats mcp` and `serve` both use 60s. Decide whether SSE / Streamable HTTP drops `WriteTimeout` or uses a longer idle limit. |
+| **Standalone MCP has no Bearer attempt limit** | Parked | `gghstats mcp` does not rate-limit token checks. Mounted `/mcp` already sits behind the serve limiter when that limiter is enabled. |
+| **Standalone loopback MCP `Host` / `Origin` checks** | Parked | Tokenless `mcpHTTPGuard` rejects only `X-Forwarded-For` / `Forwarded`. Loopback `serve` already applies `loopbackHostGuard` when Settings are local-only. Non-loopback MCP requires a token. |
+| **Settings session revocation and HMAC key** | Parked | Cookie is a stateless HMAC, valid for 8 hours, keyed by the API token. Revocation today is API-token rotation. A captured cookie plus a weak token is the offline brute-force case. |
+| **Coordinator `SetMetrics` mutex** | Parked | Assignment has no lock. Startup sets metrics before serving, so the race is narrow unless a later caller sets them again. |
+| **Sync `lastError` redaction** | Parked | `GET /api/v1/sync` returns `err.Error()` and requires the API token. Redact token-shaped text before storing it. |
+| **Per-IP limiter map cap** | Parked | Already listed above. Reconfirmed: idle entries expire after 5 minutes; there is no hard size cap. |
+| **`isUnreachableErr` substring match** | Parked | Classification looks for fragments such as `timeout` and `eof` inside the error text. A match only sets the `Unreachable` label. Prefer typed network errors. |
+| **Snapshot and delta errors stay non-fatal** | Parked | Referrer, path, `UpdateDeltasSince`, and featured-metadata failures are logged. The cycle can still finish with `ReposFailed == 0`. Views and clones failures already count against the repo. Decide whether these should affect success or stay logged. |
+| **`net.Dialer.DualStack` is deprecated** | Parked | `makeHTTPClient` sets `DualStack: true`. Happy Eyeballs is already the default. No behavior change. |
+| **Optional cap on MCP `rw` catalog growth** | Parked | `add_tracked_repo` and `add_featured_repo` validate `owner/name` and have no limit on how many repos can be added. `rw` already requires a token. A cap is optional operator protection. |
+| **Collector hash wording** | Parked | The hash is SHA-256 of 8 booleans, truncated to 16 hex digits, so at most 256 inputs. The payload already sends those flags. The code comment says the hash is not reversible. Treat it as dedupe, not strong anonymization. Collector remains opt-in and off by default. |
+| **Stop GitHub retries when the rate-limit wait is `>= MaxDelay`** | Parked | Left out of 1.7.4 because it changes retry behavior. Today `serverBackoffHint` ignores `X-RateLimit-Reset` / `Retry-After` when the wait is `>= MaxDelay` and falls back to exponential backoff with jitter, capped at `MaxDelay`. That can retry before GitHub's reset and spend quota. Stopping retries in that case needs a decision on the returned error and updated retry tests. |
 
 ## Product candidates (inspired by RepoEasy)
 
@@ -67,4 +87,5 @@ Priority for this band (or explicit defer with rationale):
 - [ ] #194 follow-ups (multi-token / `migrateV10`; spun from #86) scoped, or moved to a later band
 - [ ] RepoEasy-inspired candidates above: at least **Pri 1–3** scoped into issues (or deferred with rationale); stretch items parked or cut
 - [ ] 2026-12-06/07 audit leftovers above scoped, landed, or deferred with rationale
+- [ ] 2026-12-10 audit leftovers above scoped, landed, or deferred with rationale
 - [ ] `plan ↔ ROADMAP ↔ SPEC ↔ CHANGELOG` in lockstep
