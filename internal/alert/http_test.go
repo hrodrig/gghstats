@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -39,6 +41,44 @@ func TestPostJSONWithRetryClientRedactsURLOnDoError(t *testing.T) {
 	msg := err.Error()
 	if strings.Contains(msg, "SECRETTOKEN") || strings.Contains(msg, secret) {
 		t.Fatalf("error leaks webhook URL: %q", msg)
+	}
+}
+
+func TestNotifyClientDoesNotFollowRedirectReferer(t *testing.T) {
+	ApplyRetryConfig(RetryConfig{MaxAttempts: 1, InitialBackoff: time.Millisecond, MaxBackoff: time.Millisecond})
+	t.Cleanup(func() { ApplyRetryConfig(DefaultRetryConfig) })
+
+	var mu sync.Mutex
+	var evilSeen bool
+	var evilReferer string
+
+	evil := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		evilSeen = true
+		evilReferer = r.Header.Get("Referer")
+		mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(evil.Close)
+
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, evil.URL+"/x", http.StatusFound)
+	}))
+	t.Cleanup(api.Close)
+
+	secretURL := api.URL + "/services/SECRETTOKEN"
+	err := postJSONWithRetryClient(context.Background(), nil, secretURL, []byte(`{}`), nil)
+	if err == nil {
+		t.Fatal("expected redirect status to fail closed")
+	}
+	if !strings.Contains(err.Error(), "HTTP status 302") {
+		t.Fatalf("error = %v, want HTTP status 302", err)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if evilSeen {
+		t.Fatalf("redirect was followed; Referer=%q", evilReferer)
 	}
 }
 
