@@ -1408,6 +1408,9 @@ Security tooling:
 
 - `govulncheck`
 - `gocyclo` (complexity gate)
+- `gosec` (Go security checks)
+- `staticcheck` (static analysis)
+- `gitleaks` (secret scan of git history and tracked files)
 - `grype` (filesystem image/source scanning)
 
 [Back to top](#gghstats)

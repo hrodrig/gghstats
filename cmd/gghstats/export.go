@@ -63,7 +63,7 @@ func runExport(args []string) error {
 
 	w := os.Stdout
 	if output != "" {
-		f, err := os.Create(output)
+		f, err := os.Create(output) // #nosec G304 -- output path comes from the operator CLI
 		if err != nil {
 			return fmt.Errorf("create output file: %w", err)
 		}

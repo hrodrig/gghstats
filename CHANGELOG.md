@@ -9,6 +9,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Security
 
+- **Scanner gates:** `make security` and the Security workflow run pinned gosec, staticcheck, and gitleaks in addition to govulncheck, gocyclo, and Grype.
 - **Go toolchain 1.27.4 → 1.27.5** in `go.mod` and in the container image (`golang:1.27.5-bookworm`). Clears standard-library advisories GO-2026-7052, GO-2026-7051, GO-2026-7049, GO-2026-7038, and GO-2026-7037.
 - **Reverse proxy injected headers:** outbound headers are applied in `Rewrite`, so a client `Connection` header cannot drop them before the backend request. Debug logs now record the original path as `from` and the rewritten path as `to`.
 - **GitHub client redaction:** error text also masks fine-grained tokens (`github_pat_…`), not only classic `gh[pousr]_` tokens.

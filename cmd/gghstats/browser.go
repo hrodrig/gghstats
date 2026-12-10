@@ -30,11 +30,11 @@ func openBrowser(url string) {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "darwin":
-		cmd = exec.Command("open", url)
+		cmd = exec.Command("open", url) // #nosec G204 -- fixed browser opener; argument is the local dashboard URL
 	case "windows":
-		cmd = exec.Command("cmd", "/c", "start", url)
+		cmd = exec.Command("cmd", "/c", "start", url) // #nosec G204 -- fixed browser opener; argument is the local dashboard URL
 	default:
-		cmd = exec.Command("xdg-open", url)
+		cmd = exec.Command("xdg-open", url) // #nosec G204 -- fixed browser opener; argument is the local dashboard URL
 	}
 	if err := cmd.Start(); err != nil {
 		slog.Warn("could not open browser", "url", url, "error", err)

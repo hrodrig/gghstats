@@ -10,7 +10,7 @@ import (
 // applyLayoutSEO sets canonical URL, meta description, and robots for HTML layout pages.
 func applyLayoutSEO(r *http.Request, cfg Config, data layoutData) layoutData {
 	base := publicBaseURL(r, cfg.PublicURL)
-	data.CanonicalURL = template.URL(pageCanonicalURL(base, r, data.PageID))
+	data.CanonicalURL = template.URL(pageCanonicalURL(base, r, data.PageID)) // #nosec G203 -- canonical URL is built from the request path and configured public URL
 	data.MetaDescription = layoutMetaDescription(data, r)
 	if data.PageID == "not_found" {
 		data.RobotsNoindex = true

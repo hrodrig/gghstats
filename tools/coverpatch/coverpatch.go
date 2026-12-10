@@ -35,7 +35,7 @@ func (r Result) Pct() float64 {
 // ParseProfile loads a go coverprofile into file → blocks.
 // Keys are repository-relative paths (module prefix stripped when modulePath is set).
 func ParseProfile(path, modulePath string) (map[string][]Block, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) // #nosec G304 -- path is the coverage profile supplied to this tool
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +117,7 @@ func atoiBeforeDot(s string) (int, error) {
 // ChangedLines returns added line numbers per path from `git diff -U0 base...HEAD`.
 // Only .go files that are not *_test.go are included.
 func ChangedLines(repoRoot, base string) (map[string]map[int]struct{}, error) {
-	cmd := exec.Command("git", "-C", repoRoot, "diff", "-U0", "--diff-filter=AM", base+"...HEAD")
+	cmd := exec.Command("git", "-C", repoRoot, "diff", "-U0", "--diff-filter=AM", base+"...HEAD") // #nosec G204 -- fixed git argv; base is a CI ref
 	out, err := cmd.Output()
 	if err != nil {
 		if ee, ok := err.(*exec.ExitError); ok {
@@ -253,7 +253,7 @@ func lineCoverage(blocks []Block, line int) (covered bool, ok bool) {
 
 // ModulePath returns the module path from go.mod in repoRoot.
 func ModulePath(repoRoot string) (string, error) {
-	data, err := os.ReadFile(filepath.Join(repoRoot, "go.mod"))
+	data, err := os.ReadFile(filepath.Join(repoRoot, "go.mod")) // #nosec G304 -- reads go.mod from the repository root
 	if err != nil {
 		return "", err
 	}

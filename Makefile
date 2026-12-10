@@ -31,7 +31,7 @@ export GOPROXY
 
 LIMIT ?=
 
-.PHONY: build check-x-net-pin clean compose-down compose-up cover cover-patch-check dist-freebsd dist-openbsd docker-build docker-build-amd64 docker-export-amd64 docker-run docker-scan gocyclo govulncheck grype help install install-man lint lint-fix port-freebsd-sync port-openbsd-sync release release-check security server server-metrics snapshot test test-platforms test-platforms-ping test-release tools
+.PHONY: build check-x-net-pin clean compose-down compose-up cover cover-patch-check dist-freebsd dist-openbsd docker-build docker-build-amd64 docker-export-amd64 docker-run docker-scan gitleaks gocyclo gosec govulncheck grype help install install-man lint lint-fix port-freebsd-sync port-openbsd-sync release release-check security server server-metrics snapshot staticcheck test test-platforms test-platforms-ping test-release tools
 
 # Minimum golang.org/x/net for the whole module graph. Enforced with a replace
 # directive in go.mod: `go mod tidy` drops a plain require for a module whose
@@ -66,8 +66,11 @@ help:
 	@echo "  $(GREEN)lint$(RESET)             Check gofmt, go vet, and x/net security pin"
 	@echo "  $(GREEN)lint-fix$(RESET)         Apply gofmt -s -w"
 	@echo "  $(GREEN)check-x-net-pin$(RESET)  Verify the golang.org/x/net floor in go.mod (see X_NET_MIN_VERSION)"
-	@echo "  $(GREEN)security$(RESET)         Run govulncheck, gocyclo and grype"
-	@echo "  $(GREEN)tools$(RESET)            Install govulncheck and gocyclo"
+	@echo "  $(GREEN)security$(RESET)         Run govulncheck, gocyclo, grype, gosec, staticcheck and gitleaks"
+	@echo "  $(GREEN)gosec$(RESET)            Run gosec on Go packages"
+	@echo "  $(GREEN)staticcheck$(RESET)      Run staticcheck on Go packages"
+	@echo "  $(GREEN)gitleaks$(RESET)         Scan git history and tracked files for secrets"
+	@echo "  $(GREEN)tools$(RESET)            Install pinned govulncheck, gocyclo, gosec, staticcheck and gitleaks"
 	@echo "  $(GREEN)test$(RESET)             Run unit tests"
 	@echo "  $(GREEN)test-platforms$(RESET)   Ansible full-cycle on lab VMs (testing/platforms/; needs hosts.yml)"
 	@echo "  $(GREEN)test-platforms-ping$(RESET)  SSH/Python connectivity check for platform inventory"
@@ -217,6 +220,9 @@ docker-export-amd64: docker-build-amd64
 # Pinned scanner / vuln tooling (avoid floating @latest / :latest in CI and local make).
 GOVULNCHECK_VERSION ?= v1.10.0
 GOCYCLO_VERSION ?= v0.6.0
+GOSEC_VERSION ?= v2.30.0
+STATICCHECK_VERSION ?= 2026.2.2
+GITLEAKS_VERSION ?= v8.30.1
 GRYPE_IMAGE ?= anchore/grype:v0.122.1
 
 # Docker path: --pull=always so the pinned Grype tag is not a stale local cache.
@@ -234,6 +240,9 @@ docker-run:
 tools:
 	go install golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
 	go install github.com/fzipp/gocyclo/cmd/gocyclo@$(GOCYCLO_VERSION)
+	go install github.com/securego/gosec/v2/cmd/gosec@$(GOSEC_VERSION)
+	go install honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION)
+	go install github.com/zricethezav/gitleaks/v8@$(GITLEAKS_VERSION)
 
 govulncheck:
 	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
@@ -255,7 +264,25 @@ grype:
 			dir:/workspace $(GRYPE_DIR_EXCLUDES) ; \
 	fi
 
-security: govulncheck gocyclo grype
+gosec:
+	go run github.com/securego/gosec/v2/cmd/gosec@$(GOSEC_VERSION) -quiet -nosec-require-rules -nosec-require-justification ./...
+
+staticcheck:
+	go run honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION) ./...
+
+# History scan plus tracked files only, so ignored local artifacts do not fail the gate.
+gitleaks:
+	go run github.com/zricethezav/gitleaks/v8@$(GITLEAKS_VERSION) git --redact=100 --no-banner --config .gitleaks.toml .
+	@set -e; \
+	tmp=$$(mktemp -d); \
+	trap 'rm -rf "$$tmp"' EXIT; \
+	git ls-files -z | while IFS= read -r -d '' f; do \
+		mkdir -p "$$tmp/$$(dirname "$$f")"; \
+		cp "$$f" "$$tmp/$$f"; \
+	done; \
+	go run github.com/zricethezav/gitleaks/v8@$(GITLEAKS_VERSION) dir --redact=100 --no-banner --config "$(CURDIR)/.gitleaks.toml" "$$tmp"
+
+security: govulncheck gocyclo grype gosec staticcheck gitleaks
 
 # Sync VERSION file to FreeBSD port Makefile. Run before updating the port for a new release.
 .PHONY: port-freebsd-sync

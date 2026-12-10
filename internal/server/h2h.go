@@ -255,7 +255,7 @@ func buildH2HChartJSON(db *store.Store, repoA, repoB string, interval h2h.Interv
 	if err != nil {
 		return template.JS("{}"), false
 	}
-	return template.JS(b), true
+	return template.JS(b), true // #nosec G203 -- json.Marshal chart payload
 }
 
 // h2hChartFromDates returns (chartFrom, cloneFetchFrom). cloneFetchFrom may be earlier for momentum history.

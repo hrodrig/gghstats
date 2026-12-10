@@ -38,7 +38,7 @@ func (s *Store) BackupTo(dest string) error {
 
 // vacuumIntoFile writes a consistent SQLite snapshot (main + WAL) to abs.
 func vacuumIntoFile(db *sql.DB, abs string) error {
-	q := "VACUUM INTO " + quoteSQLiteLiteral(abs)
+	q := "VACUUM INTO " + quoteSQLiteLiteral(abs) // #nosec G202 -- path is quoted as a SQLite string literal
 	if _, err := db.Exec(q); err != nil {
 		return fmt.Errorf("VACUUM INTO: %w", err)
 	}
@@ -155,17 +155,17 @@ func backupLiveDBForRestore(destAbs string) error {
 }
 
 func copyFile(src, dst string) error {
-	in, err := os.Open(src)
+	in, err := os.Open(src) // #nosec G304 -- backup source path comes from the operator CLI
 	if err != nil {
 		return fmt.Errorf("open %s: %w", src, err)
 	}
 	defer in.Close()
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600) // #nosec G304 -- backup destination path comes from the operator CLI
 	if err != nil {
 		return fmt.Errorf("create %s: %w", dst, err)
 	}
 	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
+		out.Close() // #nosec G104 -- close error is not actionable while returning the copy error
 		return fmt.Errorf("copy %s: %w", dst, err)
 	}
 	if err := out.Close(); err != nil {

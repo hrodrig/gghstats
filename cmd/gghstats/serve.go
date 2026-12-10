@@ -364,7 +364,7 @@ func runServe(args []string) error {
 		RateLimiter:         rateLimiter,
 		TrustedProxies:      trusted,
 		Whitelist:           whitelist,
-		HeadHTML:            template.HTML(cfg.HeadHTML),
+		HeadHTML:            template.HTML(cfg.HeadHTML), // #nosec G203 -- operator-configured head HTML
 		ReverseProxyRules:   reverseProxyRules,
 		APIOnly:             cfg.APIOnly,
 		CORSOrigins:         corsOrigins,

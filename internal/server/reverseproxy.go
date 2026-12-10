@@ -128,10 +128,9 @@ func newReverseProxyHandler(rule ReverseProxyRule) http.Handler {
 	}
 	prefix := rule.Local
 
-	proxy := httputil.NewSingleHostReverseProxy(backendURL)
 	// Rewrite runs after hop-by-hop headers are removed, so a client
 	// Connection header cannot drop headers injected for the backend.
-	proxy.Director = nil
+	proxy := &httputil.ReverseProxy{}
 	proxy.Rewrite = func(pr *httputil.ProxyRequest) {
 		from := pr.In.URL.Path
 		pr.Out.URL.Scheme = backendURL.Scheme
