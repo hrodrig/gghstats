@@ -57,6 +57,11 @@ Validated against `develop` `1197789`. No confirmed critical auth bypass. Small 
 | **Coordinator `SetMetrics` mutex** | Parked | Assignment has no lock. Startup sets metrics before serving, so the race is narrow unless a later caller sets them again. |
 | **Sync `lastError` redaction** | Parked | `GET /api/v1/sync` returns `err.Error()` and requires the API token. Redact token-shaped text before storing it. |
 | **Per-IP limiter map cap** | Parked | Already listed above. Reconfirmed: idle entries expire after 5 minutes; there is no hard size cap. |
+| **`isUnreachableErr` substring match** | Parked | Classification looks for fragments such as `timeout` and `eof` inside the error text. A match only sets the `Unreachable` label. Prefer typed network errors. |
+| **Snapshot and delta errors stay non-fatal** | Parked | Referrer, path, `UpdateDeltasSince`, and featured-metadata failures are logged. The cycle can still finish with `ReposFailed == 0`. Views and clones failures already count against the repo. Decide whether these should affect success or stay logged. |
+| **`net.Dialer.DualStack` is deprecated** | Parked | `makeHTTPClient` sets `DualStack: true`. Happy Eyeballs is already the default. No behavior change. |
+| **Optional cap on MCP `rw` catalog growth** | Parked | `add_tracked_repo` and `add_featured_repo` validate `owner/name` and have no limit on how many repos can be added. `rw` already requires a token. A cap is optional operator protection. |
+| **Collector hash wording** | Parked | The hash is SHA-256 of 8 booleans, truncated to 16 hex digits, so at most 256 inputs. The payload already sends those flags. The code comment says the hash is not reversible. Treat it as dedupe, not strong anonymization. Collector remains opt-in and off by default. |
 
 ## Product candidates (inspired by RepoEasy)
 
