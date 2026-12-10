@@ -223,6 +223,21 @@ func TestMCPReferrerRowCapRejected(t *testing.T) {
 	}
 }
 
+func TestEnvPositiveIntInvalidUsesFallback(t *testing.T) {
+	t.Setenv("GGHSTATS_MCP_MAX_DAYS", "nope")
+	if got := envPositiveInt("GGHSTATS_MCP_MAX_DAYS", defaultMCPMaxDays); got != defaultMCPMaxDays {
+		t.Fatalf("invalid env = %d, want default %d", got, defaultMCPMaxDays)
+	}
+	t.Setenv("GGHSTATS_MCP_MAX_ROWS", "0")
+	if got := envPositiveInt("GGHSTATS_MCP_MAX_ROWS", defaultMCPMaxRows); got != defaultMCPMaxRows {
+		t.Fatalf("zero env = %d, want default %d", got, defaultMCPMaxRows)
+	}
+	t.Setenv("GGHSTATS_MCP_MAX_DAYS", "12")
+	if got := envPositiveInt("GGHSTATS_MCP_MAX_DAYS", defaultMCPMaxDays); got != 12 {
+		t.Fatalf("valid env = %d, want 12", got)
+	}
+}
+
 func TestParseMCPOptionsLimits(t *testing.T) {
 	opts, err := parseMCPOptions([]string{"--db", "x.db"})
 	if err != nil {

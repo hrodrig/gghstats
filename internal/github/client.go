@@ -19,7 +19,7 @@ const (
 	maxErrorBodyBytes = 4 << 10
 )
 
-var githubSecretInErrRe = regexp.MustCompile(`gh[pousr]_[A-Za-z0-9]{20,}`)
+var githubSecretInErrRe = regexp.MustCompile(`gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}`)
 
 // redactGitHubSecrets masks GitHub token shapes in error text.
 func redactGitHubSecrets(s string) string {

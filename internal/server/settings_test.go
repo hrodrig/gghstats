@@ -126,6 +126,69 @@ func TestSettingsBrowserSessionAllowsPageAndSafeUpdate(t *testing.T) {
 	}
 }
 
+func TestWriteSettingsFileErrors(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing", "settings.json")
+	if err := writeSettingsFile(missing, []byte("{}\n")); err == nil {
+		t.Fatal("expected error when the settings directory does not exist")
+	}
+
+	dir := t.TempDir()
+	target := filepath.Join(dir, "settings.json")
+	if err := os.Mkdir(target, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeSettingsFile(target, []byte("{}\n")); err == nil {
+		t.Fatal("expected error when the destination is a directory")
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".settings-") {
+			t.Fatalf("temp file left behind: %s", entry.Name())
+		}
+	}
+}
+
+func TestSettingsSaveIsAtomicAndPrivate(t *testing.T) {
+	dir := t.TempDir()
+	settingsPath := filepath.Join(dir, "settings.json")
+	manager, err := NewSettingsManager(settingsPath, EditableSettings{DefaultLocale: "en"}, []string{"en", "de"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	compact := true
+	locale := "de"
+	if _, err := manager.Update(SettingsUpdate{DefaultLocale: &locale, CompactNumbers: &compact}); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(settingsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("mode = %o, want 0600", info.Mode().Perm())
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".settings-") {
+			t.Fatalf("temp file left behind: %s", entry.Name())
+		}
+	}
+	reloaded, err := NewSettingsManager(settingsPath, EditableSettings{DefaultLocale: "en"}, []string{"en", "de"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := reloaded.Snapshot()
+	if got.DefaultLocale != "de" || !got.CompactNumbers {
+		t.Fatalf("reloaded = %+v", got)
+	}
+}
+
 func TestSettingsUpdateRequiresAPITokenAndPersistsAllowlistedValues(t *testing.T) {
 	db := testStore(t)
 	settingsPath := filepath.Join(t.TempDir(), "settings.json")

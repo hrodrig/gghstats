@@ -54,7 +54,7 @@ DX-check / doctor / keyboard / shareable URL from [plan-v1.6.x.md](plan-v1.6.x.m
 
 `SECURITY.md` threat model already landed on `develop` via [#224](https://github.com/hrodrig/gghstats/pull/224). It stays on `develop` until the 1.7.4 cut.
 
-Parked for that patch (Sonet audit 2026-12-07, validated; **no P0**). Small confirmed items from the Fable audit of `develop` `1197789` (2026-12-10) join this slice. Code for the new rows is not started yet.
+Parked for that patch (Sonet audit 2026-12-07, validated; **no P0**). Small confirmed items from the Fable audit of `develop` `1197789` (2026-12-10) join this slice. Implementation is on the topic branch; the tag still waits for explicit ship OK.
 
 | Item | Why it is in 1.7.4 | Notes |
 |------|--------------------|-------|

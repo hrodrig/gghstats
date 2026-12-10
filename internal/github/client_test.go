@@ -150,6 +150,11 @@ func TestRedactGitHubSecrets(t *testing.T) {
 			t.Fatalf("prefix %s not redacted", prefix)
 		}
 	}
+	pat := "github_pat_" + "11ABCDEFG0abcdefghijklmnopqrstuvwxyz_12"
+	got = redactGitHubSecrets("token=" + pat + " trailing")
+	if strings.Contains(got, pat) {
+		t.Fatalf("fine-grained token was not redacted: %q", got)
+	}
 }
 
 func TestHTTPErrBodyRedactsTokenInResponse(t *testing.T) {

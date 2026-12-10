@@ -53,6 +53,43 @@ func TestParseReverseProxyRules(t *testing.T) {
 	}
 }
 
+func TestReverseProxyRewritesEscapedPath(t *testing.T) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, "path=%s", r.URL.Path)
+	}))
+	defer backend.Close()
+
+	handler := newReverseProxyHandler(ReverseProxyRule{Local: "/kiko", URL: backend.URL})
+	for _, path := range []string{"/kiko/a%2Fb", "/kiko%2Fescaped"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s status = %d body=%s", path, w.Code, w.Body.String())
+		}
+	}
+}
+
+func TestReverseProxyKeepsInjectedHeaderNamedInConnection(t *testing.T) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, "custom=%s", r.Header.Get("X-Custom"))
+	}))
+	defer backend.Close()
+
+	handler := newReverseProxyHandler(ReverseProxyRule{
+		Local:   "/kiko",
+		URL:     backend.URL,
+		Headers: map[string]string{"X-Custom": "injected"},
+	})
+	req := httptest.NewRequest(http.MethodGet, "/kiko/x", nil)
+	req.Header.Set("Connection", "X-Custom")
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, req)
+	if got := strings.TrimSpace(w.Body.String()); got != "custom=injected" {
+		t.Fatalf("got %q, want injected header to survive Connection", got)
+	}
+}
+
 func TestReverseProxyHandlerStripsAuthCredentials(t *testing.T) {
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "auth=%q token=%q cookie=%q", r.Header.Get("Authorization"), r.Header.Get("x-api-token"), r.Header.Get("Cookie"))

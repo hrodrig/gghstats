@@ -10,6 +10,17 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 ### Security
 
 - **Go toolchain 1.27.4 → 1.27.5** in `go.mod` and in the container image (`golang:1.27.5-bookworm`). Clears standard-library advisories GO-2026-7052, GO-2026-7051, GO-2026-7049, GO-2026-7038, and GO-2026-7037.
+- **Reverse proxy injected headers:** outbound headers are applied in `Rewrite`, so a client `Connection` header cannot drop them before the backend request. Debug logs now record the original path as `from` and the rewritten path as `to`.
+- **GitHub client redaction:** error text also masks fine-grained tokens (`github_pat_…`), not only classic `gh[pousr]_` tokens.
+
+### Fixed
+
+- **Rate-limit burst floor:** `GGHSTATS_RATE_LIMIT_BURST` values below 1 are ignored and the default burst of 20 is kept, so `0` no longer rejects every request with 429.
+- **GitHub retry context:** `doGetWithRetry` treats a nil context as background, matching the documented contract.
+- **Settings persistence:** presentation settings are written to a temp file and renamed into place, so an interrupted write does not leave truncated JSON.
+- **Post-sync alerts:** a panic in the `afterSync` callback is logged and does not stop the process.
+- **MCP limit env:** invalid `GGHSTATS_MCP_MAX_DAYS` and `GGHSTATS_MCP_MAX_ROWS` values log a warning and keep the defaults.
+
 - **Alert HTTP redirects (`#231`):** the default notify client does not follow `3xx` responses, so a webhook URL with a path secret is not sent as `Referer` to another host.
 - **GitHub client PAT scope (`#229`):** refuse absolute pagination `Link` URLs and HTTP redirects outside the configured API origin; attach `Authorization` only when the request host matches `BaseURL` (GHE `/api/v3` same-origin Links still work).
 

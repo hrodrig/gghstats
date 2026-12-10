@@ -3,6 +3,7 @@ package sync
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -204,6 +205,13 @@ func (c *Coordinator) finishRun(result RunResult, err error) {
 		dom.ObserveSync(time.Since(started), err == nil)
 	}
 	if after != nil {
-		after(result)
+		func() {
+			defer func() {
+				if rec := recover(); rec != nil {
+					slog.Error("afterSync panic", "panic", rec)
+				}
+			}()
+			after(result)
+		}()
 	}
 }
