@@ -28,8 +28,17 @@ var DefaultRetryConfig = RetryConfig{
 
 var (
 	notifyRetry   = DefaultRetryConfig
-	notifyHTTPCli = &http.Client{Timeout: 30 * time.Second}
+	notifyHTTPCli = &http.Client{
+		Timeout: 30 * time.Second,
+		// Do not follow redirects: webhook URLs often embed secrets, and Go
+		// would send the original URL as Referer to the Location host (#231).
+		CheckRedirect: refuseAlertRedirect,
+	}
 )
+
+func refuseAlertRedirect(_ *http.Request, _ []*http.Request) error {
+	return http.ErrUseLastResponse
+}
 
 // ApplyRetryConfig sets package-level retry behavior for outbound alert HTTP.
 func ApplyRetryConfig(cfg RetryConfig) {

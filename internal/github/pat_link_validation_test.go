@@ -29,6 +29,12 @@ func TestSameAPIOrigin(t *testing.T) {
 		{"https://api.github.com", "://bad", false},
 		{"https://api.github.com", "/relative-only", false},
 		{"https://api.github.com", "", false},
+		{"https://api.github.com", "https://api.github.com:443/user/repos?page=2", true},
+		{"https://api.github.com:443", "https://api.github.com/user/repos?page=2", true},
+		{"http://ghe.example", "http://ghe.example:80/api/v3/user/repos", true},
+		{"https://api.github.com", "https://api.github.com:8443/user/repos", false},
+		{"http://ghe.example", "http://ghe.example:8080/x", false},
+		{"ftp://files.example:21", "ftp://files.example:21", true},
 	}
 	for _, tt := range tests {
 		if got := sameAPIOrigin(tt.base, tt.target); got != tt.want {
@@ -81,8 +87,95 @@ func TestShouldAuthorize(t *testing.T) {
 	if !c.shouldAuthorize("https://api.github.com/user/repos") {
 		t.Fatal("same-origin absolute should authorize")
 	}
+	if !c.shouldAuthorize("https://api.github.com:443/user/repos") {
+		t.Fatal("same-origin absolute with default HTTPS port should authorize")
+	}
 	if c.shouldAuthorize("https://evil.example/x") {
 		t.Fatal("off-origin absolute must not authorize")
+	}
+}
+
+func TestJoinAPIPath(t *testing.T) {
+	tests := []struct {
+		base, path, want string
+	}{
+		{"https://ghe.example/api/v3", "/user/repos?page=2", "https://ghe.example/api/v3/user/repos?page=2"},
+		{"https://ghe.example/api/v3", "/api/v3/user/repos?page=2", "https://ghe.example/api/v3/user/repos?page=2"},
+		{"https://ghe.example/api/v3/", "/api/v3/user/repos?page=2", "https://ghe.example/api/v3/user/repos?page=2"},
+		{"https://api.github.com", "/user/repos?page=2", "https://api.github.com/user/repos?page=2"},
+		{"https://api.github.com", "user/repos", "https://api.github.comuser/repos"},
+		{"not-a-url", "/user/repos", "not-a-url/user/repos"},
+		{"https://ghe.example/api/v3", "/api/v3", "https://ghe.example/api/v3"},
+	}
+	for _, tt := range tests {
+		if got := joinAPIPath(tt.base, tt.path); got != tt.want {
+			t.Errorf("joinAPIPath(%q, %q) = %q, want %q", tt.base, tt.path, got, tt.want)
+		}
+	}
+}
+
+func TestPaginationRelativeLinkKeepsGHEPrefix(t *testing.T) {
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Query().Get("page") == "" {
+			w.Header().Set("Link", `</api/v3/user/repos?visibility=all&per_page=100&page=2>; rel="next"`)
+			_ = json.NewEncoder(w).Encode([]map[string]any{{"id": 1, "full_name": "o/r1"}})
+			return
+		}
+		_ = json.NewEncoder(w).Encode([]map[string]any{{"id": 2, "full_name": "o/r2"}})
+	}))
+	t.Cleanup(srv.Close)
+
+	c := NewClient("tok")
+	c.BaseURL = srv.URL + "/api/v3"
+	c.SetRetry(RetryConfig{})
+
+	repos, err := c.ListRepos(true)
+	if err != nil {
+		t.Fatalf("ListRepos: %v paths=%v", err, paths)
+	}
+	if len(repos) != 2 {
+		t.Fatalf("len(repos) = %d, want 2; paths=%v", len(repos), paths)
+	}
+	for _, p := range paths {
+		if strings.Contains(p, "/api/v3/api/v3") {
+			t.Fatalf("doubled GHE prefix in %q (all paths %v)", p, paths)
+		}
+		if !strings.HasPrefix(p, "/api/v3/") {
+			t.Fatalf("path %q missing /api/v3 prefix; all=%v", p, paths)
+		}
+	}
+}
+
+func TestPaginationRelativeLinkWithoutPrefixKeepsGHEBase(t *testing.T) {
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Query().Get("page") == "" {
+			w.Header().Set("Link", `</user/repos?visibility=all&per_page=100&page=2>; rel="next"`)
+			_ = json.NewEncoder(w).Encode([]map[string]any{{"id": 1, "full_name": "o/r1"}})
+			return
+		}
+		_ = json.NewEncoder(w).Encode([]map[string]any{{"id": 2, "full_name": "o/r2"}})
+	}))
+	t.Cleanup(srv.Close)
+
+	c := NewClient("tok")
+	c.BaseURL = srv.URL + "/api/v3"
+	c.SetRetry(RetryConfig{})
+
+	repos, err := c.ListRepos(true)
+	if err != nil {
+		t.Fatalf("ListRepos: %v paths=%v", err, paths)
+	}
+	if len(repos) != 2 {
+		t.Fatalf("len(repos) = %d, want 2; paths=%v", len(repos), paths)
+	}
+	if len(paths) != 2 || paths[0] != "/api/v3/user/repos" || paths[1] != "/api/v3/user/repos" {
+		t.Fatalf("paths = %v, want both /api/v3/user/repos", paths)
 	}
 }
 
