@@ -9,10 +9,13 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Security
 
+- **Alert HTTP redirects (`#231`):** the default notify client does not follow `3xx` responses, so a webhook URL with a path secret is not sent as `Referer` to another host.
 - **GitHub client PAT scope (`#229`):** refuse absolute pagination `Link` URLs and HTTP redirects outside the configured API origin; attach `Authorization` only when the request host matches `BaseURL` (GHE `/api/v3` same-origin Links still work).
 
 ### Fixed
 
+- **GitHub pagination relative `Link` (`#232`):** join relative next-page paths so a GHE `/api/v3` prefix already present on the `Link` is not concatenated twice.
+- **GitHub API origin compare (`#233`):** treat default ports (`:443` / `:80`) as equivalent to an omitted port when matching `BaseURL`.
 - **Structured startup logs:** `logServerStartup` (and alert sink/rule counts) use slog attributes instead of `fmt.Sprintf` into the message (gosec G706).
 - **Locale cookie:** document why `HttpOnly` is omitted — settings UI sets `gghstats_locale` from JS; preference is not secret (gosec G124).
 - **JSON error encoding:** `writeJSONError` uses `json.Encoder` so dynamic `err.Error()` cannot break out of JSON into HTML (gosec G705).
