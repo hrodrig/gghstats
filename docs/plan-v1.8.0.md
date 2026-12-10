@@ -62,6 +62,7 @@ Validated against `develop` `1197789`. No confirmed critical auth bypass. Small 
 | **`net.Dialer.DualStack` is deprecated** | Parked | `makeHTTPClient` sets `DualStack: true`. Happy Eyeballs is already the default. No behavior change. |
 | **Optional cap on MCP `rw` catalog growth** | Parked | `add_tracked_repo` and `add_featured_repo` validate `owner/name` and have no limit on how many repos can be added. `rw` already requires a token. A cap is optional operator protection. |
 | **Collector hash wording** | Parked | The hash is SHA-256 of 8 booleans, truncated to 16 hex digits, so at most 256 inputs. The payload already sends those flags. The code comment says the hash is not reversible. Treat it as dedupe, not strong anonymization. Collector remains opt-in and off by default. |
+| **Stop GitHub retries when the rate-limit wait is `>= MaxDelay`** | Parked | Left out of 1.7.4 because it changes retry behavior. Today `serverBackoffHint` ignores `X-RateLimit-Reset` / `Retry-After` when the wait is `>= MaxDelay` and falls back to exponential backoff with jitter, capped at `MaxDelay`. That can retry before GitHub's reset and spend quota. Stopping retries in that case needs a decision on the returned error and updated retry tests. |
 
 ## Product candidates (inspired by RepoEasy)
 

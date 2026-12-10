@@ -38,7 +38,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 ### Documentation
 
 - **`SECURITY.md` (`#224`):** operator threat model, residual auth risks, and hardening checklist. Already on `develop`; ships with the next tag (parked **1.7.4**, not before Thu/Fri 2026-12-10/11).
-- **Plans:** hold further 1.7.x cuts so **1.7.3** can settle; park 1.7.4 hygiene and 1.8 leftovers from the 2026-12-06/07 audits, plus the validated 2026-12-10 audit split between that patch and 1.8, including later low-risk sync, collector, and MCP catalog notes.
+- **Plans:** hold further 1.7.x cuts so **1.7.3** can settle; park 1.7.4 hygiene and 1.8 leftovers from the 2026-12-06/07 audits, plus the validated 2026-12-10 audit split between that patch and 1.8, including later low-risk sync, collector, and MCP catalog notes. The optional GitHub retry cutoff when the rate-limit wait is `>= MaxDelay` is parked for 1.8 because it changes retry behavior.
 
 ## [1.7.3] - 2026-12-05
 
