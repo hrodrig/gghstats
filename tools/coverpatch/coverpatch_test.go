@@ -260,6 +260,183 @@ func TestRun_failsBelowMin(t *testing.T) {
 	}
 }
 
+func TestParseProfileLineErrors(t *testing.T) {
+	cases := []string{
+		"mode-only",
+		"file.go:1.1,2.2 notint 1",
+		"file.go:1.1,2.2 1 notint",
+		"file.go 1 1",
+		"file.go:1.1 1 1",
+		"file.go:x.1,2.2 1 1",
+		"file.go:1.1,y.2 1 1",
+	}
+	for _, line := range cases {
+		if _, _, _, _, _, err := parseProfileLine(line); err == nil {
+			t.Fatalf("expected error for %q", line)
+		}
+	}
+}
+
+func TestParseProfileScannerError(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "long.out")
+	if err := os.WriteFile(path, []byte("mode: set\n"+strings.Repeat("a", 70*1024)+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ParseProfile(path, "m"); err == nil {
+		t.Fatal("expected scanner error for an oversized profile line")
+	}
+}
+
+func TestChangedLinesGitError(t *testing.T) {
+	root := t.TempDir()
+	mustRun(t, root, "git", "init")
+	mustRun(t, root, "git", "config", "user.email", "test@example.com")
+	mustRun(t, root, "git", "config", "user.name", "test")
+	if err := os.WriteFile(filepath.Join(root, "README"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mustRun(t, root, "git", "add", ".")
+	mustRun(t, root, "git", "commit", "-m", "base")
+	if _, err := ChangedLines(root, "missing-base"); err == nil {
+		t.Fatal("expected git diff error for a missing base")
+	}
+	if _, err := ChangedLines(filepath.Join(root, "missing"), "HEAD"); err == nil {
+		t.Fatal("expected git error for a missing repository path")
+	}
+	t.Setenv("PATH", "")
+	if _, err := ChangedLines(root, "HEAD"); err == nil {
+		t.Fatal("expected git lookup error when PATH is empty")
+	}
+}
+
+func TestParseUnifiedDiffHelpers(t *testing.T) {
+	if _, err := hunkNewStart("@@ "); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := hunkNewStart("@@ -1 +"); err != nil || n != 0 {
+		t.Fatalf("empty hunk start: %d %v", n, err)
+	}
+	if _, err := hunkNewStart("@@ -1 +nope"); err == nil {
+		t.Fatal("expected hunk parse error")
+	}
+	if n, err := hunkNewStart("@@ -1 +4,2 @@"); err != nil || n != 4 {
+		t.Fatalf("hunk start: %d %v", n, err)
+	}
+
+	changed := map[string]map[int]struct{}{}
+	if next := applyDiffBodyLine(changed, "a.go", " context", 7); next != 8 {
+		t.Fatalf("context line next=%d", next)
+	}
+	if next := applyDiffBodyLine(changed, "a.go", `\ No newline at end of file`, 8); next != 8 {
+		t.Fatalf("marker line next=%d", next)
+	}
+
+	diff := "diff --git a/internal/foo/bar.go b/internal/foo/bar.go\n" +
+		"--- a/internal/foo/bar.go\n" +
+		"+++ b/internal/foo/bar.go\n" +
+		"@@ -1 +bad\n" +
+		"+added\n"
+	if _, err := ParseUnifiedDiff(diff); err == nil {
+		t.Fatal("expected hunk error from unified diff")
+	}
+
+	contextDiff := "diff --git a/internal/foo/bar.go b/internal/foo/bar.go\n" +
+		"--- a/internal/foo/bar.go\n" +
+		"+++ b/internal/foo/bar.go\n" +
+		"@@ -1,2 +1,3 @@\n" +
+		" keep\n" +
+		"+added\n" +
+		"\\ No newline at end of file\n"
+	got, err := ParseUnifiedDiff(contextDiff)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := got["internal/foo/bar.go"][2]; !ok {
+		t.Fatalf("added line after context: %v", got)
+	}
+
+	docDiff := "diff --git a/internal/foo/doc.go b/internal/foo/doc.go\n" +
+		"--- a/internal/foo/doc.go\n" +
+		"+++ b/internal/foo/doc.go\n" +
+		"@@ -1,0 +2 @@\n" +
+		"+package foo\n"
+	got, err = ParseUnifiedDiff(docDiff)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := got["internal/foo/doc.go"]; ok {
+		t.Fatal("doc.go must be skipped")
+	}
+}
+
+func TestEvaluateSkipsMissingProfile(t *testing.T) {
+	res := Evaluate(map[string][]Block{}, map[string]map[int]struct{}{
+		"internal/foo/bar.go":   {1: {}},
+		"internal/foo/empty.go": {},
+	})
+	if res.Coverable != 0 || res.Covered != 0 {
+		t.Fatalf("got %+v", res)
+	}
+	profile := map[string][]Block{
+		"internal/foo/empty.go": {{StartLine: 1, EndLine: 1, NumStmt: 1, Count: 1}},
+	}
+	res = Evaluate(profile, map[string]map[int]struct{}{
+		"internal/foo/empty.go": {},
+	})
+	if res.Coverable != 0 {
+		t.Fatalf("empty change set: %+v", res)
+	}
+}
+
+func TestRunAbsPathError(t *testing.T) {
+	orig := absPath
+	absPath = func(string) (string, error) { return "", os.ErrInvalid }
+	t.Cleanup(func() { absPath = orig })
+	if code := Run([]string{"-base", "HEAD"}, io.Discard, io.Discard); code != 2 {
+		t.Fatalf("abs error: %d", code)
+	}
+}
+
+func TestRunFlagAndRepoErrors(t *testing.T) {
+	if code := Run([]string{"-nope"}, io.Discard, io.Discard); code != 2 {
+		t.Fatalf("bad flag: %d", code)
+	}
+	root := t.TempDir()
+	if code := Run([]string{"-C", root, "-base", "HEAD"}, io.Discard, io.Discard); code != 2 {
+		t.Fatalf("missing go.mod: %d", code)
+	}
+
+	mustRun(t, root, "git", "init")
+	mustRun(t, root, "git", "config", "user.email", "test@example.com")
+	mustRun(t, root, "git", "config", "user.name", "test")
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.com/app\n\ngo 1.22\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "README.md"), []byte("base\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mustRun(t, root, "git", "add", ".")
+	mustRun(t, root, "git", "commit", "-m", "base")
+	base := strings.TrimSpace(mustOutput(t, root, "git", "rev-parse", "HEAD"))
+	profile := filepath.Join(root, "coverage.out")
+	if err := os.WriteFile(profile, []byte("mode: set\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code := Run([]string{"-C", root, "-profile", profile, "-base", "missing-base"}, io.Discard, io.Discard); code != 2 {
+		t.Fatalf("bad base: %d", code)
+	}
+
+	if err := os.WriteFile(filepath.Join(root, "README.md"), []byte("changed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mustRun(t, root, "git", "add", ".")
+	mustRun(t, root, "git", "commit", "-m", "docs")
+	if code := Run([]string{"-C", root, "-profile", profile, "-base", base, "-min", "80"}, io.Discard, io.Discard); code != 0 {
+		t.Fatalf("empty coverable patch: %d", code)
+	}
+}
+
 func mustRun(t *testing.T, dir string, name string, args ...string) {
 	t.Helper()
 	cmd := exec.Command(name, args...)

@@ -8,6 +8,9 @@ import (
 	"strings"
 )
 
+// absPath resolves the repository root. Tests replace it to cover the error path.
+var absPath = filepath.Abs
+
 // Run is the CLI entrypoint. Returns process exit code.
 func Run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("coverpatch", flag.ContinueOnError)
@@ -24,7 +27,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	root, err := filepath.Abs(*repo)
+	root, err := absPath(*repo)
 	if err != nil {
 		fmt.Fprintf(stderr, "coverpatch: %v\n", err)
 		return 2
