@@ -3,6 +3,8 @@ package main
 import (
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -18,7 +20,9 @@ func runFetch(args []string) error {
 	}
 
 	gh := github.NewClient(gf.Token)
-	applyOptionalGitHubBaseURL(gh)
+	if err := applyOptionalGitHubBaseURL(gh); err != nil {
+		return err
+	}
 
 	db, err := store.Open(gf.DB)
 	if err != nil {
@@ -152,8 +156,42 @@ func fetchStorePaths(gh *github.Client, db *store.Store, repo, today string) err
 
 // applyOptionalGitHubBaseURL sets Client.BaseURL when GGHSTATS_GITHUB_API_BASE_URL is set
 // (e.g. GitHub Enterprise or integration tests against httptest).
-func applyOptionalGitHubBaseURL(c *github.Client) {
-	if b := strings.TrimSpace(os.Getenv("GGHSTATS_GITHUB_API_BASE_URL")); b != "" {
-		c.BaseURL = strings.TrimRight(b, "/")
+// https is accepted for any host. http is accepted only for loopback hosts so the
+// GitHub token is not sent in cleartext to a remote API root.
+func applyOptionalGitHubBaseURL(c *github.Client) error {
+	b := strings.TrimSpace(os.Getenv("GGHSTATS_GITHUB_API_BASE_URL"))
+	if b == "" {
+		return nil
 	}
+	if err := validateGitHubAPIBaseURL(b); err != nil {
+		return err
+	}
+	c.BaseURL = strings.TrimRight(b, "/")
+	return nil
+}
+
+func validateGitHubAPIBaseURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return fmt.Errorf("GGHSTATS_GITHUB_API_BASE_URL must be an absolute http or https URL")
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "https":
+		return nil
+	case "http":
+		if githubAPIBaseURLLoopback(u.Hostname()) {
+			return nil
+		}
+		return fmt.Errorf("GGHSTATS_GITHUB_API_BASE_URL http is allowed only for loopback hosts")
+	default:
+		return fmt.Errorf("GGHSTATS_GITHUB_API_BASE_URL must use https, or http on a loopback host")
+	}
+}
+
+func githubAPIBaseURLLoopback(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }

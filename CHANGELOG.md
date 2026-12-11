@@ -7,6 +7,22 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.7.5] - 2026-12-11
+
+### Security
+
+- **GitHub API base URL:** `GGHSTATS_GITHUB_API_BASE_URL` accepts `https` for any host, and `http` only for loopback hosts, so a remote API root cannot receive the token in cleartext.
+- **`golang.org/x/net` floor:** raise the `replace` pin from `v0.62.0` to `v0.65.0`, which includes the `v0.64.0` fixes for GO-2026-7051 and GO-2026-7052.
+
+### Fixed
+
+- **`scripts/verify.sh`:** require an exact checksum line for the artifact and fail when it is missing, including on `sha256sum` implementations that accept empty input.
+
+### Documentation
+
+- **Install examples:** README pin, package, image, and verify examples now name `v1.7.5`. The release checklist includes those examples.
+- **Whitelist:** README states that an invalid `GGHSTATS_WHITELIST` entry fails closed at startup.
+
 ## [1.7.4] - 2026-12-10
 
 ### Security
@@ -888,7 +904,8 @@ Follow-up after yanked **v1.7.0**. Install this tag (or later), not `v1.7.0`.
 - Project naming and module path finalized as `gghstats` (binary, Docker image, `GGHSTATS_*` environment variables).
 - Toolchain and build base image aligned to Go **1.26.1**.
 
-[Unreleased]: https://github.com/hrodrig/gghstats/compare/v1.7.4...HEAD
+[Unreleased]: https://github.com/hrodrig/gghstats/compare/v1.7.5...HEAD
+[1.7.5]: https://github.com/hrodrig/gghstats/compare/v1.7.4...v1.7.5
 [1.7.4]: https://github.com/hrodrig/gghstats/compare/v1.7.3...v1.7.4
 [1.7.3]: https://github.com/hrodrig/gghstats/compare/v1.7.2...v1.7.3
 [1.7.2]: https://github.com/hrodrig/gghstats/compare/v1.7.1...v1.7.2

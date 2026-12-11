@@ -324,7 +324,10 @@ func runServe(args []string) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	coord := setupSyncCoordinator(ctx, cfg, db, domainMetrics, alertSenders, alertRules)
+	coord, err := setupSyncCoordinator(ctx, cfg, db, domainMetrics, alertSenders, alertRules)
+	if err != nil {
+		return err
+	}
 
 	cssAbs, cssQuery := resolveCSSPath()
 
@@ -467,14 +470,16 @@ func setupMetrics(cfg serveConfig, db *store.Store) (*prometheus.Registry, *metr
 	})
 }
 
-func setupSyncCoordinator(ctx context.Context, cfg serveConfig, db *store.Store, domainMetrics *metrics.Domain, alertSenders []alert.Sender, alertRules []alert.RuleSpec) *sync.Coordinator {
+func setupSyncCoordinator(ctx context.Context, cfg serveConfig, db *store.Store, domainMetrics *metrics.Domain, alertSenders []alert.Sender, alertRules []alert.RuleSpec) (*sync.Coordinator, error) {
 	if cfg.Demo {
 		slog.Info("demo mode: GitHub sync and update check disabled")
-		return nil
+		return nil, nil
 	}
 
 	gh := github.NewClient(cfg.GithubToken)
-	applyOptionalGitHubBaseURL(gh)
+	if err := applyOptionalGitHubBaseURL(gh); err != nil {
+		return nil, err
+	}
 	if domainMetrics != nil {
 		gh.SetMetrics(domainMetrics)
 	}
@@ -492,7 +497,7 @@ func setupSyncCoordinator(ctx context.Context, cfg serveConfig, db *store.Store,
 		configureSyncAlerts(ctx, cfg, db, coord, alertSenders, alertRules)
 	}
 	go startScheduler(ctx, coord, cfg.SyncInterval, cfg.SyncOnStartup)
-	return coord
+	return coord, nil
 }
 
 func configureSyncAlerts(ctx context.Context, cfg serveConfig, db *store.Store, coord *sync.Coordinator, senders []alert.Sender, rules []alert.RuleSpec) {
