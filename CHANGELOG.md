@@ -7,6 +7,19 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- **GitHub API base URL:** `GGHSTATS_GITHUB_API_BASE_URL` accepts `https` for any host, and `http` only for loopback hosts, so a remote API root cannot receive the token in cleartext.
+
+### Fixed
+
+- **`scripts/verify.sh`:** require an exact checksum line for the artifact and fail when it is missing, including on `sha256sum` implementations that accept empty input.
+
+### Documentation
+
+- **Install examples:** README pin, package, image, and verify examples now name `v1.7.4`. The release checklist includes those examples.
+- **Whitelist:** README states that an invalid `GGHSTATS_WHITELIST` entry fails closed at startup.
+
 ## [1.7.4] - 2026-12-10
 
 ### Security
