@@ -53,6 +53,43 @@ func TestParseReverseProxyRules(t *testing.T) {
 	}
 }
 
+func TestReverseProxyRewritesEscapedPath(t *testing.T) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, "path=%s", r.URL.Path)
+	}))
+	defer backend.Close()
+
+	handler := newReverseProxyHandler(ReverseProxyRule{Local: "/kiko", URL: backend.URL})
+	for _, path := range []string{"/kiko/a%2Fb", "/kiko%2Fescaped"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s status = %d body=%s", path, w.Code, w.Body.String())
+		}
+	}
+}
+
+func TestReverseProxyKeepsInjectedHeaderNamedInConnection(t *testing.T) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, "custom=%s", r.Header.Get("X-Custom"))
+	}))
+	defer backend.Close()
+
+	handler := newReverseProxyHandler(ReverseProxyRule{
+		Local:   "/kiko",
+		URL:     backend.URL,
+		Headers: map[string]string{"X-Custom": "injected"},
+	})
+	req := httptest.NewRequest(http.MethodGet, "/kiko/x", nil)
+	req.Header.Set("Connection", "X-Custom")
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, req)
+	if got := strings.TrimSpace(w.Body.String()); got != "custom=injected" {
+		t.Fatalf("got %q, want injected header to survive Connection", got)
+	}
+}
+
 func TestReverseProxyHandlerStripsAuthCredentials(t *testing.T) {
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "auth=%q token=%q cookie=%q", r.Header.Get("Authorization"), r.Header.Get("x-api-token"), r.Header.Get("Cookie"))
@@ -481,9 +518,11 @@ func TestNewFormatLogHandlerWritesToStderrWhenNil(t *testing.T) {
 	if h == nil {
 		t.Fatal("expected non-nil handler")
 	}
+	//lint:ignore SA1012 handler must accept a nil context
 	if !h.Enabled(nil, slog.LevelInfo) {
 		t.Error("expected info level to be enabled")
 	}
+	//lint:ignore SA1012 handler must accept a nil context
 	if h.Enabled(nil, slog.LevelDebug) {
 		t.Error("expected debug level to be disabled")
 	}
@@ -496,6 +535,7 @@ func TestFormatLogHandlerHandleWritesCorrectFormat(t *testing.T) {
 	record := slog.NewRecord(time.Date(2026, 6, 25, 1, 0, 0, 0, time.UTC), slog.LevelInfo, "test message", 0)
 	record.Add("key1", "value1", "key2", 42)
 
+	//lint:ignore SA1012 handler must accept a nil context
 	if err := h.Handle(nil, record); err != nil {
 		t.Fatalf("Handle: %v", err)
 	}
@@ -518,6 +558,7 @@ func TestFormatLogHandlerHandleNoAttrs(t *testing.T) {
 
 	record := slog.NewRecord(time.Date(2026, 6, 25, 1, 0, 0, 0, time.UTC), slog.LevelWarn, "no attrs", 0)
 
+	//lint:ignore SA1012 handler must accept a nil context
 	if err := h.Handle(nil, record); err != nil {
 		t.Fatalf("Handle: %v", err)
 	}

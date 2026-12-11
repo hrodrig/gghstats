@@ -51,7 +51,9 @@ func maybeSetLocaleCookie(w http.ResponseWriter, r *http.Request, cfg Config) {
 	}
 	defaultSettings, _ := effectiveEditableSettings(cfg)
 	loc := i18n.ResolveLocale(r, defaultSettings.DefaultLocale, cfg.EnabledLocales)
-	http.SetCookie(w, &http.Cookie{
+	// HttpOnly intentionally omitted: settings UI writes this cookie from JS
+	// (web/static/app.js) after saving default_locale. Locale preference is not secret.
+	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- client must set cookie; see comment above
 		Name:     i18n.CookieName,
 		Value:    loc,
 		Path:     "/",
@@ -100,7 +102,7 @@ func marshalJSI18n(bundle *i18n.Bundle, locale string) template.JS {
 	if err != nil {
 		return template.JS("{}")
 	}
-	return template.JS(raw)
+	return template.JS(raw) // #nosec G203 -- json.Marshal output embedded in a script context
 }
 
 func mergeLayoutLocale(r *http.Request, cfg Config, data layoutData) layoutData {
@@ -127,7 +129,7 @@ func marshalJSNumberFormat(locale string, compact bool) template.JS {
 	if err != nil {
 		return template.JS(`{"locale":"en","compact":false}`)
 	}
-	return template.JS(raw)
+	return template.JS(raw) // #nosec G203 -- json.Marshal output embedded in a script context
 }
 
 func bindPageLocale(r *http.Request, cfg Config) localeBinder {

@@ -159,6 +159,7 @@ func (s *Store) ListReportRepos(scope ReportVisibility, sort, direction string) 
 		direction = "desc"
 	}
 	order := listReposOrderClause(sort, direction)
+	// #nosec G202 -- order clause is built from an allow-listed sort and direction
 	q := listReposSQLBase + `
 		AND (r.report_policy = 'include'
 		     OR (r.report_policy <> 'exclude'

@@ -24,7 +24,7 @@ type SMTP struct {
 	To             []string
 	UseTLS         bool // implicit TLS (e.g. port 465)
 	SkipVerify     bool
-	AllowPlaintext bool // allow cleartext on port 587 when server omits STARTTLS (lab only)
+	AllowPlaintext bool // allow cleartext when the server omits STARTTLS (lab only)
 }
 
 func (s *SMTP) Type() string { return TypeSMTP }
@@ -113,7 +113,8 @@ func smtpAuth(host, username, password string) smtp.Auth {
 func (s *SMTP) tlsConfig() *tls.Config {
 	cfg := &tls.Config{ServerName: s.Host, MinVersion: tls.VersionTLS12}
 	if s.SkipVerify {
-		cfg.InsecureSkipVerify = true //nolint:gosec // operator opt-in for lab / self-signed
+		// #nosec G402 -- operator opt-in for lab / self-signed
+		cfg.InsecureSkipVerify = true
 	}
 	return cfg
 }
@@ -242,19 +243,13 @@ func (s *SMTP) sendSTARTTLSOptional(ctx context.Context, addr string, auth smtp.
 		if err := client.StartTLS(s.tlsConfig()); err != nil {
 			return fmt.Errorf("smtp STARTTLS: %w", err)
 		}
+	} else if !s.AllowPlaintext {
+		return fmt.Errorf("smtp: server does not support STARTTLS (refusing plaintext on port %d)", s.Port)
 	}
 	if err := s.smtpAuthenticate(ctx, client, auth); err != nil {
 		return err
 	}
 	return deliverSMTP(ctx, client, from, to, msg)
-}
-
-func (s *SMTP) sendPlain(ctx context.Context, addr string, auth smtp.Auth, from string, to []string, msg []byte) error {
-	conn, err := s.dialTCP(ctx, addr)
-	if err != nil {
-		return err
-	}
-	return s.runSMTPSession(ctx, conn, auth, from, to, msg)
 }
 
 func (s *SMTP) runSMTPSession(ctx context.Context, conn net.Conn, auth smtp.Auth, from string, to []string, msg []byte) error {
@@ -278,7 +273,7 @@ func (s *SMTP) smtpAuthenticate(ctx context.Context, client *smtp.Client, auth s
 	}
 	ok, _ := client.Extension("AUTH")
 	if !ok {
-		return nil
+		return fmt.Errorf("smtp: server does not advertise AUTH")
 	}
 	if err := client.Auth(auth); err != nil {
 		return fmt.Errorf("smtp auth: %w", err)

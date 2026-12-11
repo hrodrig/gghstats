@@ -31,10 +31,7 @@ func seoIndexable(r *http.Request, configuredPublicURL string) bool {
 	case "", "localhost", "127.0.0.1", "::1", "[::1]":
 		return false
 	}
-	if strings.HasPrefix(host, "127.") {
-		return false
-	}
-	return true
+	return !strings.HasPrefix(host, "127.")
 }
 
 func requestHostName(hostport string) string {
@@ -120,7 +117,7 @@ func handleSitemap(cfg Config) http.HandlerFunc {
 			Xmlns: "http://www.sitemaps.org/schemas/sitemap/0.9",
 			URLs:  urls,
 		}
-		w.Write([]byte(xml.Header))
+		w.Write([]byte(xml.Header)) // #nosec G104 -- response write error is not actionable
 		enc := xml.NewEncoder(w)
 		enc.Indent("", "  ")
 		if err := enc.Encode(set); err != nil {
@@ -131,7 +128,7 @@ func handleSitemap(cfg Config) http.HandlerFunc {
 
 func writeEmptySitemap(w http.ResponseWriter) {
 	set := sitemapURLSet{Xmlns: "http://www.sitemaps.org/schemas/sitemap/0.9"}
-	w.Write([]byte(xml.Header))
+	w.Write([]byte(xml.Header)) // #nosec G104 -- response write error is not actionable
 	enc := xml.NewEncoder(w)
 	enc.Indent("", "  ")
 	_ = enc.Encode(set)

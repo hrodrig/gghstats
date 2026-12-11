@@ -8,8 +8,8 @@
 # See README.md and PORT-RELEASE.md.
 
 COMMENT =	GitHub traffic dashboard and CLI (SQLite)
-DISTNAME =	gghstats_1.7.3_openbsd_${MACHINE_ARCH:S/aarch64/arm64/}
-PKGNAME =	gghstats-1.7.3
+DISTNAME =	gghstats_1.7.4_openbsd_${MACHINE_ARCH:S/aarch64/arm64/}
+PKGNAME =	gghstats-1.7.4
 CATEGORIES =	sysutils
 HOMEPAGE =	https://github.com/hrodrig/gghstats
 MAINTAINER =	hrodrig@usb.ve
@@ -21,8 +21,8 @@ PERMIT_DISTFILES =	Yes
 # Local test before release: copy tarball to DISTDIR or use
 #   make fetch MASTER_SITES=file:///absolute/path/to/dir/
 # See README.md "Test with a local tarball".
-MASTER_SITES =	https://github.com/hrodrig/gghstats/releases/download/v1.7.3/
-DISTFILES =	gghstats_1.7.3_openbsd_${MACHINE_ARCH:S/aarch64/arm64/}.tar.gz
+MASTER_SITES =	https://github.com/hrodrig/gghstats/releases/download/v1.7.4/
+DISTFILES =	gghstats_1.7.4_openbsd_${MACHINE_ARCH:S/aarch64/arm64/}.tar.gz
 EXTRACT_SUFX =	.tar.gz
 
 # Runtime layout (same conventions as contrib/freebsd/): the port installs no data directories.

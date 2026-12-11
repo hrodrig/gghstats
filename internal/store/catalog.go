@@ -176,6 +176,7 @@ func (s *Store) FilterFeatured(query, sort, dir string, page, perPage int) ([]Fe
 		page = 1
 	}
 
+	// #nosec G202 -- order column and direction are allow-listed identifiers
 	selectSQL := `SELECT` + featuredCols + `
 	FROM featured` + where +
 		fmt.Sprintf(` ORDER BY %s %s, name LIMIT ? OFFSET ?`, col, order)

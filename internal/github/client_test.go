@@ -119,6 +119,64 @@ func TestPopularPaths(t *testing.T) {
 	}
 }
 
+func TestListReposHTTPError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"message":"missing"}`))
+	}))
+	defer srv.Close()
+
+	c := NewClient("tok")
+	c.BaseURL = srv.URL
+	c.SetRetry(RetryConfig{MaxAttempts: 1})
+	if _, err := c.ListRepos(false); err == nil {
+		t.Fatal("expected list repos error")
+	}
+}
+
+func TestListReposInvalidJSON(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{`))
+	}))
+	defer srv.Close()
+
+	c := NewClient("tok")
+	c.BaseURL = srv.URL
+	c.SetRetry(RetryConfig{MaxAttempts: 1})
+	if _, err := c.ListRepos(false); err == nil {
+		t.Fatal("expected decode error")
+	}
+}
+
+func TestStargazersRecentHTTPError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"message":"missing"}`))
+	}))
+	defer srv.Close()
+
+	c := NewClient("tok")
+	c.BaseURL = srv.URL
+	c.SetRetry(RetryConfig{MaxAttempts: 1})
+	if _, err := c.StargazersRecent("o/r", 1, time.Time{}); err == nil {
+		t.Fatal("expected stargazers error")
+	}
+}
+
+func TestStargazersRecentInvalidJSON(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{`))
+	}))
+	defer srv.Close()
+
+	c := NewClient("tok")
+	c.BaseURL = srv.URL
+	c.SetRetry(RetryConfig{MaxAttempts: 1})
+	if _, err := c.StargazersRecent("o/r", 1, time.Time{}); err == nil {
+		t.Fatal("expected decode error")
+	}
+}
+
 func TestHTTPError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
@@ -149,6 +207,11 @@ func TestRedactGitHubSecrets(t *testing.T) {
 		if redactGitHubSecrets(s) == s {
 			t.Fatalf("prefix %s not redacted", prefix)
 		}
+	}
+	pat := "github_pat_" + "11ABCDEFG0abcdefghijklmnopqrstuvwxyz_12"
+	got = redactGitHubSecrets("token=" + pat + " trailing")
+	if strings.Contains(got, pat) {
+		t.Fatalf("fine-grained token was not redacted: %q", got)
 	}
 }
 

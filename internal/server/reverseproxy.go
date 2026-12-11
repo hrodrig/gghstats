@@ -128,38 +128,40 @@ func newReverseProxyHandler(rule ReverseProxyRule) http.Handler {
 	}
 	prefix := rule.Local
 
-	proxy := httputil.NewSingleHostReverseProxy(backendURL)
-
-	proxy.Director = func(req *http.Request) {
-		req.URL.Scheme = backendURL.Scheme
-		req.URL.Host = backendURL.Host
-		req.Host = backendURL.Host
+	// Rewrite runs after hop-by-hop headers are removed, so a client
+	// Connection header cannot drop headers injected for the backend.
+	proxy := &httputil.ReverseProxy{}
+	proxy.Rewrite = func(pr *httputil.ProxyRequest) {
+		from := pr.In.URL.Path
+		pr.Out.URL.Scheme = backendURL.Scheme
+		pr.Out.URL.Host = backendURL.Host
+		pr.Out.Host = backendURL.Host
 
 		// Strip the local prefix so the backend receives the original path.
 		// e.g. /kiko/kiko.js  →  /kiko.js, /kiko/api → /api
-		trimmed := strings.TrimPrefix(req.URL.Path, prefix)
+		trimmed := strings.TrimPrefix(pr.Out.URL.Path, prefix)
 		if !strings.HasPrefix(trimmed, "/") {
 			trimmed = "/" + trimmed
 		}
-		req.URL.Path = trimmed
-		if req.URL.RawPath != "" {
-			req.URL.RawPath = strings.TrimPrefix(req.URL.RawPath, prefix)
-			if !strings.HasPrefix(req.URL.RawPath, "/") {
-				req.URL.RawPath = "/" + req.URL.RawPath
+		pr.Out.URL.Path = trimmed
+		if pr.Out.URL.RawPath != "" {
+			pr.Out.URL.RawPath = strings.TrimPrefix(pr.Out.URL.RawPath, prefix)
+			if !strings.HasPrefix(pr.Out.URL.RawPath, "/") {
+				pr.Out.URL.RawPath = "/" + pr.Out.URL.RawPath
 			}
 		}
 
 		// Never forward gghstats credentials to the upstream backend.
-		stripProxyAuthHeaders(req)
+		stripProxyAuthHeaders(pr.Out)
 
 		// Inject extra headers.
 		for k, v := range rule.Headers {
-			req.Header.Set(k, v)
+			pr.Out.Header.Set(k, v)
 		}
 
 		slog.Debug("reverse proxy request",
-			"method", req.Method,
-			"from", req.URL.Path,
+			"method", pr.Out.Method,
+			"from", from,
 			"to", trimmed,
 			"backend", backendURL.Host,
 		)

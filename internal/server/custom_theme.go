@@ -48,7 +48,7 @@ func handleCustomCSSEndpoint(absPath string) http.HandlerFunc {
 
 func handleCustomCSS(absPath string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		f, err := os.Open(absPath)
+		f, err := os.Open(absPath) // #nosec G304 -- path is the operator-configured custom CSS file
 		if err != nil {
 			http.NotFound(w, r)
 			return

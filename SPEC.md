@@ -1,6 +1,6 @@
 # Spec — HTTP API and sync
 
-Normative operator contracts for **gghstats** as of **v1.7.3**.
+Normative operator contracts for **gghstats** as of **v1.7.4**.
 **Client how-to (examples, auth, dogfood map):** **[docs/api.md](docs/api.md)**.  
 Narrative install/env: **[README.md](README.md)**. Product direction: **[ROADMAP.md](ROADMAP.md)**.
 
@@ -318,7 +318,8 @@ Before merging to **`main`** or publishing a tagged release, **`make release-che
 | **`make lint`** | `gofmt -s`, `go vet`, and the pinned `golang.org/x/net` check |
 | **`make test`** | `go test -race ./...` |
 | **`make cover`** | Statement coverage **≥ 80%** project-wide (`go tool cover -func`; fails below the floor) |
-| **`make security`** | govulncheck, gocyclo, Grype directory scan |
+| **`make cover-patch-check`** | Changed coverable Go lines **≥ 80%** vs `BASE` (`tools/coverpatch`; CI job **Patch coverage gate (≥80%)**) |
+| **`make security`** | govulncheck, gocyclo, Grype directory scan, gosec, staticcheck, and gitleaks |
 | **`make docker-scan`** | Image build + Grype (`--fail-on high`); requires Docker |
 
 **Hard rule:** do not tag or run `make release` if coverage is below **80%**. Raise coverage with tests (or shrink untested surface) before release — do not lower the floor without a SPEC + CHANGELOG note.
@@ -555,7 +556,7 @@ GGHSTATS_ALERT_SINKS='[{
 }]'
 ```
 
-Port **587** uses STARTTLS; set `"use_tls":true` for implicit TLS (e.g. 465). `from_env` optional (defaults to `user`). Multiple `to` addresses: semicolon or comma separated.
+Port **587** uses STARTTLS; set `"use_tls":true` for implicit TLS (e.g. 465). Other ports attempt STARTTLS when the server advertises it and refuse cleartext unless `"allow_plaintext":true`. A configured SMTP username fails when the server does not advertise AUTH. `from_env` optional (defaults to `user`). Multiple `to` addresses: semicolon or comma separated.
 
 **Loki (first-class sink — same band as Slack/webhook):**
 

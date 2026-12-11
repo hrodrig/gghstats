@@ -53,6 +53,9 @@ var DefaultRetry = RetryConfig{
 // errors (timeout, EOF, connection reset) are also retried. Other
 // non-2xx responses and decoding errors return immediately.
 func (c *Client) doGetWithRetry(ctx context.Context, path, accept string) (*http.Response, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	cfg := c.retryConfig.withDefaults()
 
 	var lastResp *http.Response
@@ -147,7 +150,7 @@ func backoffDelay(cfg RetryConfig, attempt int, resp *http.Response) time.Durati
 		exp = float64(cfg.MaxDelay)
 	}
 	// Full jitter: uniform in [0, exp).
-	return time.Duration(rand.Int64N(int64(exp)))
+	return time.Duration(rand.Int64N(int64(exp))) // #nosec G404 -- backoff jitter is not a secret
 }
 
 // serverBackoffHint returns the smallest positive server-suggested wait under MaxDelay.

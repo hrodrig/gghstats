@@ -1,6 +1,6 @@
 # Plan — v1.7.0
 
-**Status:** **Tagged, then YANKED** — `v1.7.0` was cut on 2026-12-05 and pulled on GitHub (prerelease banner) because it shipped identity/MCP/security work incomplete. **Do not install `v1.7.0`**. Audit follow-ups ship in **v1.7.1** ([CHANGELOG.md](../CHANGELOG.md)). Further band work: [plan-v1.8.0.md](plan-v1.8.0.md).  
+**Status:** **1.7.x patches shipped** — `v1.7.0` yanked 2026-12-05 (**do not install**). Hardening in **v1.7.1** / **v1.7.2**; Chart.js blank-canvas fix in **v1.7.3**; audit hygiene in **v1.7.4** (current pin). Feature band: [plan-v1.8.0.md](plan-v1.8.0.md).
 **Issues (band):** [#86](https://github.com/hrodrig/gghstats/issues/86) · [#97](https://github.com/hrodrig/gghstats/issues/97) · [#124](https://github.com/hrodrig/gghstats/issues/124)  
 **Constraint:** ~8k production installs — **zero silent history loss** on the identity track.
 
@@ -36,13 +36,44 @@ Three parallel tracks, one release band:
 
 | Tag | Allowed |
 |-----|---------|
-| **1.6.9** | Current production pin (Go 1.27.4); rollback target for identity migrate |
-| **1.7.0** | Identity (`migrateV9`) + MCP MVP + MWG P1–P2 — **this band** |
-| **1.7.x** | Patches: MWG P3–P4 leftovers, MCP tool polish, docs/tiny UX |
+| **1.6.9** | Historical rollback pin (pre-identity). |
+| **1.7.0** | Identity (`migrateV9`) + MCP MVP + MWG P1–P2 — **yanked**. |
+| **1.7.1–1.7.3** | Audit/identity/MCP harden + Chart.js canvas fix. |
+| **1.7.4** | Audit hygiene patch (see below). No new product surface. **Current pin: 1.7.4**. |
+| **1.7.x** | Further patches only if 1.7.3 needs a production fix. |
 | **1.8+ / later** | Optional `migrateV10` PK rebuild / DROP TEXT; MCP write tools if ever |
 | **2.0.0** | Line B — out of scope |
 
 DX-check / doctor / keyboard / shareable URL from [plan-v1.6.x.md](plan-v1.6.x.md) may follow as **1.7.x** after the three tracks above are green.
+
+---
+
+## 1.7.4 audit hygiene
+
+**v1.7.4** is the hygiene patch cut on 2026-12-10. **v1.7.3** remains the previous tagged release (2026-12-05).
+
+`SECURITY.md` threat model landed on `develop` via [#224](https://github.com/hrodrig/gghstats/pull/224) and ships with 1.7.4.
+
+Included in that patch (Sonet audit 2026-12-07, validated; **no P0**). Small confirmed items from the Fable audit of `develop` `1197789` (2026-12-10) join this slice. Validated Hermes items from `develop` `e76776d` also join this slice: SMTP cleartext refusal outside port 587, SMTP AUTH required when a username is set, and the demo-mode nil coordinator wait.
+
+| Item | Why it is in 1.7.4 | Notes |
+|------|--------------------|-------|
+| `GGHSTATS_RATE_LIMIT_BURST` must be `>= 1` | Footgun: `0` makes `Allow()` always false | Default remains 20. Reconfirmed 2026-12-10. |
+| `doGetWithRetry`: treat `ctx == nil` as background | Comment already claims this; `ctx.Err()` panics today if nil | Callers currently pass `context.Background()` |
+| GitHub client: send `Authorization` only when the request host matches `BaseURL` | Defense in depth on absolute `Link` pagination | **Landed on `develop`** with `#229` / `#232` / `#233`. Ships with the next tag. |
+| Reverse proxy: apply injected headers in `Rewrite`, not `Director` | A client `Connection` header can drop headers added in `Director` before they reach the backend | Strongest confirmed finding from 2026-12-10. Fix the debug log in the same change: it currently records the rewritten path as both `from` and `to`. |
+| Redact `github_pat_` in GitHub client errors | Current regex covers only `gh[pousr]_` classic tokens | Keep the existing classic-token redaction. |
+| Atomic Settings write | `saveLocked` uses `os.WriteFile`; a cut mid-write can leave corrupt JSON and fail the next load | Temp file + rename, mode `0600`. Presentation settings only. |
+| Recover panics in `afterSync` | Alert evaluation runs without `recover`; a panic stops the process | Log the panic and keep serving. |
+| Warn on invalid `GGHSTATS_MCP_MAX_DAYS` / `GGHSTATS_MCP_MAX_ROWS` | Invalid env values fall back to defaults with no log | Match the invalid-env warning already used by `serve`. CLI flags already reject non-positive values. |
+| CHANGELOG `[Unreleased]` | `SECURITY.md`, the fixes above, and the `#229`–`#233` security follow-ups already on `develop` | Docs-only for #224 until the cut |
+| SMTP: refuse cleartext on non-587 when STARTTLS is missing | `AllowPlaintext` was ignored outside port 587 | Same refusal as port 587. Local relays can still opt in with `allow_plaintext`. |
+| SMTP: fail when a username is set and AUTH is missing | Auth was skipped and the message was delivered unauthenticated | Applies to every SMTP path that calls `smtpAuthenticate`. |
+| Demo shutdown: skip `Coordinator.Wait` when sync is disabled | Demo mode leaves the coordinator nil, and listen failure or shutdown panicked | Return the listen or serve error instead. |
+
+Out of 1.7.4 (track on [plan-v1.8.0.md](plan-v1.8.0.md)): limiter map cap / IPv6 `/64`, SQLite umask/`0600` before open, migrations in a transaction, reverse-proxy reserved prefixes + POST body cap, fuzz/property tests on auth+identity, MCP stream `WriteTimeout`, standalone MCP Bearer rate limit and loopback `Host`/`Origin` checks, Settings session revocation and a dedicated HMAC key, limiter `Shutdown` `sync.Once`, `Retry-After` vs `Period`, `SetMetrics` mutex, sync `lastError` redaction, stopping GitHub retries when the `X-RateLimit-Reset` / `Retry-After` wait is `>= MaxDelay`, and the Hermes/Mavis leftovers from `develop` `e76776d` listed on the 1.8 plan.
+
+Not defects (do not schedule): Settings session issuance without a handler-local token check — `POST /api/v1/settings/session` is wrapped in `apiMiddleware` and requires `x-api-token`. Prefer `GGHSTATS_GITHUB_TOKEN` / `GGHSTATS_MCP_TOKEN` over `--token` / `--mcp-token` as operator guidance; keep the flags. Unescaped `owner/name` in GitHub paths stays defense in depth while `NormalizeRepoFullName` and GitHub-sourced names remain the inputs. Settings cookie `Secure: true` stays independent of `X-Forwarded-Proto`.
 
 ---
 

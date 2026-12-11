@@ -430,6 +430,34 @@ func TestDefaultRateLimitConfig(t *testing.T) {
 	}
 }
 
+func TestParseRateLimitEnvBurstBelowOneKeepsDefault(t *testing.T) {
+	for _, v := range []string{"0", "-5"} {
+		t.Run(v, func(t *testing.T) {
+			t.Setenv("GGHSTATS_RATE_LIMIT_BURST", v)
+			cfg := ParseRateLimitEnv()
+			if cfg.Burst != 20 {
+				t.Errorf("Burst = %d, want 20 for %q", cfg.Burst, v)
+			}
+		})
+	}
+}
+
+func TestNewRateLimiterBurstBelowOneUsesDefault(t *testing.T) {
+	rl := NewRateLimiter(RateLimitConfig{
+		Enabled:  true,
+		Requests: 1,
+		Period:   time.Hour,
+		Burst:    0,
+	})
+	defer rl.Shutdown()
+	if rl.burst != 20 {
+		t.Fatalf("burst = %d, want default 20", rl.burst)
+	}
+	if !rl.getOrCreate("192.0.2.1").limiter.Allow() {
+		t.Fatal("burst 0 must not reject the first request")
+	}
+}
+
 func TestParseRateLimitEnvInvalidValuesIgnored(t *testing.T) {
 	t.Setenv("GGHSTATS_RATE_LIMIT_REQUESTS", "not-a-number")
 	t.Setenv("GGHSTATS_RATE_LIMIT_PERIOD", "banana")

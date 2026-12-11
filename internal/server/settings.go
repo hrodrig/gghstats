@@ -130,7 +130,7 @@ func NewSettingsManager(path string, defaults EditableSettings, enabledLocales [
 		return m, nil
 	}
 
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) // #nosec G304 -- settings path is chosen by the operator configuration
 	if errors.Is(err, os.ErrNotExist) {
 		return m, nil
 	}
@@ -222,7 +222,51 @@ func (m *SettingsManager) saveLocked(values EditableSettings) error {
 		return err
 	}
 	raw = append(raw, '\n')
-	return os.WriteFile(m.path, raw, 0o600)
+	return writeSettingsFile(m.path, raw)
+}
+
+// File operations used by writeSettingsFile. Tests may stub them to exercise
+// error cleanup that the real filesystem rarely fails.
+var (
+	chmodSettingsFile  = (*os.File).Chmod
+	writeSettingsBytes = (*os.File).Write
+	syncSettingsFile   = (*os.File).Sync
+	closeSettingsFile  = (*os.File).Close
+)
+
+func writeSettingsFile(path string, raw []byte) error {
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, ".settings-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	ok := false
+	defer func() {
+		if !ok {
+			_ = os.Remove(tmpName)
+		}
+	}()
+	if err := chmodSettingsFile(tmp, 0o600); err != nil {
+		_ = closeSettingsFile(tmp)
+		return err
+	}
+	if _, err := writeSettingsBytes(tmp, raw); err != nil {
+		_ = closeSettingsFile(tmp)
+		return err
+	}
+	if err := syncSettingsFile(tmp); err != nil {
+		_ = closeSettingsFile(tmp)
+		return err
+	}
+	if err := closeSettingsFile(tmp); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		return err
+	}
+	ok = true
+	return nil
 }
 
 type settingsPageData struct {

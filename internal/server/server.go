@@ -626,7 +626,7 @@ func buildIndexListClonesChartPayload(db *store.Store, repoNames []string, local
 	if err != nil {
 		return 0, js, nil, nil, err
 	}
-	return len(rows), template.JS(b),
+	return len(rows), template.JS(b), // #nosec G203 -- json.Marshal chart payload
 		calculateCloneStatistics(rows, locale, compact),
 		calculateUniqueCloneStatistics(rows, locale, compact),
 		nil
@@ -1033,11 +1033,11 @@ func handleRepoPage(cfg Config, db *store.Store, tmpl *template.Template) http.H
 			localeBinder:               lb,
 			Repo:                       summary,
 			BadgeBaseURL:               publicBaseURL(r, cfg.PublicURL),
-			ViewsJSON:                  template.JS(viewsJSON),
-			ClonesJSON:                 template.JS(clonesJSON),
+			ViewsJSON:                  template.JS(viewsJSON),  // #nosec G203 -- json.Marshal chart payload
+			ClonesJSON:                 template.JS(clonesJSON), // #nosec G203 -- json.Marshal chart payload
 			ViewsFreshness:             viewsFreshness,
 			ClonesFreshness:            clonesFreshness,
-			StarsJSON:                  template.JS(starsJSON),
+			StarsJSON:                  template.JS(starsJSON), // #nosec G203 -- json.Marshal chart payload
 			Referrers:                  referrers,
 			Paths:                      paths,
 			ChartClonesTitle:           lb.Tfmt("repo.chart_clones", map[string]string{"repo": fullName}),
@@ -1121,7 +1121,7 @@ func renderLayoutStatus(w http.ResponseWriter, r *http.Request, tmpl *template.T
 	maybeSetLocaleCookie(w, r, cfg)
 	data = mergeLayoutLocale(r, cfg, data)
 	if cfg.CustomCSSQuery != "" {
-		data.CustomStylesheetURL = template.URL("/theme/custom.css?" + cfg.CustomCSSQuery)
+		data.CustomStylesheetURL = template.URL("/theme/custom.css?" + cfg.CustomCSSQuery) // #nosec G203 -- query is a server-generated cache key
 	}
 	if cfg.SyncCoordinator != nil && cfg.APIToken != "" {
 		data.SyncUIEnabled = true
@@ -1151,5 +1151,5 @@ func executeTemplate(tmpl *template.Template, name string, data interface{}) tem
 		slog.Error("render template", "name", name, "error", err)
 		return template.HTML("<p>Error rendering page</p>")
 	}
-	return template.HTML(buf.String())
+	return template.HTML(buf.String()) // #nosec G203 -- html/template already escaped the rendered fragment
 }

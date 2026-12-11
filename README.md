@@ -1,11 +1,11 @@
 # gghstats
 
-[![Version](https://img.shields.io/badge/version-1.7.3-blue)](https://github.com/hrodrig/gghstats/releases)
+[![Version](https://img.shields.io/badge/version-1.7.4-blue)](https://github.com/hrodrig/gghstats/releases)
 [![Release](https://img.shields.io/github/v/release/hrodrig/gghstats)](https://github.com/hrodrig/gghstats/releases)
 [![CI](https://github.com/hrodrig/gghstats/actions/workflows/ci.yml/badge.svg)](https://github.com/hrodrig/gghstats/actions)
 [![codecov](https://codecov.io/gh/hrodrig/gghstats/graph/badge.svg)](https://codecov.io/gh/hrodrig/gghstats)
 [![gghstats clones](https://gghstats.hermesrodriguez.com/api/v1/badge/hrodrig/gghstats?metric=clones)](https://gghstats.hermesrodriguez.com/hrodrig/gghstats)
-[![Go 1.27.4](https://img.shields.io/badge/go-1.27.4-00ADD8?logo=go)](https://go.dev/)
+[![Go 1.27.5](https://img.shields.io/badge/go-1.27.5-00ADD8?logo=go)](https://go.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![pkg.go.dev](https://pkg.go.dev/badge/github.com/hrodrig/gghstats)](https://pkg.go.dev/github.com/hrodrig/gghstats)
 [![deps.dev](https://img.shields.io/badge/deps.dev-go%20module-blue)](https://deps.dev/go/github.com%2Fhrodrig%2Fgghstats)
@@ -1408,6 +1408,9 @@ Security tooling:
 
 - `govulncheck`
 - `gocyclo` (complexity gate)
+- `gosec` (Go security checks)
+- `staticcheck` (static analysis)
+- `gitleaks` (secret scan of git history and tracked files)
 - `grype` (filesystem image/source scanning)
 
 [Back to top](#gghstats)

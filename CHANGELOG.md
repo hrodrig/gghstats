@@ -7,6 +7,45 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.7.4] - 2026-12-10
+
+### Security
+
+- **Scanner gates:** `make security` and the Security workflow run pinned gosec, staticcheck, and gitleaks in addition to govulncheck, gocyclo, and Grype.
+- **Go toolchain 1.27.4 → 1.27.5** in `go.mod` and in the container image (`golang:1.27.5-bookworm`). Clears standard-library advisories GO-2026-7052, GO-2026-7051, GO-2026-7049, GO-2026-7038, and GO-2026-7037.
+- **Reverse proxy injected headers:** outbound headers are applied in `Rewrite`, so a client `Connection` header cannot drop them before the backend request. Debug logs now record the original path as `from` and the rewritten path as `to`.
+- **GitHub client redaction:** error text also masks fine-grained tokens (`github_pat_…`), not only classic `gh[pousr]_` tokens.
+
+### Fixed
+
+- **Rate-limit burst floor:** `GGHSTATS_RATE_LIMIT_BURST` values below 1 are ignored and the default burst of 20 is kept, so `0` no longer rejects every request with 429.
+- **GitHub retry context:** `doGetWithRetry` treats a nil context as background, matching the documented contract.
+- **Settings persistence:** presentation settings are written to a temp file and renamed into place, so an interrupted write does not leave truncated JSON.
+- **Post-sync alerts:** a panic in the `afterSync` callback is logged and does not stop the process.
+- **MCP limit env:** invalid `GGHSTATS_MCP_MAX_DAYS` and `GGHSTATS_MCP_MAX_ROWS` values log a warning and keep the defaults.
+- **SMTP cleartext:** ports other than 587 refuse delivery when the server omits STARTTLS, unless `allow_plaintext` is set.
+- **SMTP AUTH:** a configured username fails when the server does not advertise AUTH, instead of sending unauthenticated.
+- **Demo shutdown:** listen failure or shutdown in demo mode returns the serve error instead of panicking on a nil sync coordinator.
+
+- **Alert HTTP redirects (`#231`):** the default notify client does not follow `3xx` responses, so a webhook URL with a path secret is not sent as `Referer` to another host.
+- **GitHub client PAT scope (`#229`):** refuse absolute pagination `Link` URLs and HTTP redirects outside the configured API origin; attach `Authorization` only when the request host matches `BaseURL` (GHE `/api/v3` same-origin Links still work).
+
+### Fixed
+
+- **GitHub pagination relative `Link` (`#232`):** join relative next-page paths so a GHE `/api/v3` prefix already present on the `Link` is not concatenated twice.
+- **GitHub API origin compare (`#233`):** treat default ports (`:443` / `:80`) as equivalent to an omitted port when matching `BaseURL`.
+- **Structured startup logs:** `logServerStartup` (and alert sink/rule counts) use slog attributes instead of `fmt.Sprintf` into the message (gosec G706).
+- **Locale cookie:** document why `HttpOnly` is omitted — settings UI sets `gghstats_locale` from JS; preference is not secret (gosec G124).
+- **JSON error encoding:** `writeJSONError` uses `json.Encoder` so dynamic `err.Error()` cannot break out of JSON into HTML (gosec G705).
+- **Install checksum verify:** require an exact checksum line for the downloaded artifact; drop `sha256sum --ignore-missing` fail-open on Linux.
+- **CI patch coverage gate (≥80%):** `tools/coverpatch` fails the workflow when changed coverable Go lines are below 80% (same pattern as pgwd). Codecov upload remains for PR comments; hard gate is the CI job.
+- **MCP HTTP timeouts:** `serveMCPHTTP` now sets `ReadTimeout`/`WriteTimeout`/`IdleTimeout` to match the dashboard HTTP server (30s/60s/120s), not only `ReadHeaderTimeout`.
+
+### Documentation
+
+- **`SECURITY.md` (`#224`):** operator threat model, residual auth risks, and hardening checklist.
+- **Plans:** record the 1.7.4 hygiene cut and the 1.8 leftovers from the 2026-12-06/07 audits, plus the validated 2026-12-10 audit split. The optional GitHub retry cutoff when the rate-limit wait is `>= MaxDelay` stays parked for 1.8 because it changes retry behavior. Validated Hermes and Mavis findings from `develop` `e76776d` ship the SMTP and demo-shutdown fixes in 1.7.4 and leave the remaining design and hygiene items for 1.8.
+
 ## [1.7.3] - 2026-12-05
 
 ### Fixed
@@ -849,7 +888,8 @@ Follow-up after yanked **v1.7.0**. Install this tag (or later), not `v1.7.0`.
 - Project naming and module path finalized as `gghstats` (binary, Docker image, `GGHSTATS_*` environment variables).
 - Toolchain and build base image aligned to Go **1.26.1**.
 
-[Unreleased]: https://github.com/hrodrig/gghstats/compare/v1.7.3...HEAD
+[Unreleased]: https://github.com/hrodrig/gghstats/compare/v1.7.4...HEAD
+[1.7.4]: https://github.com/hrodrig/gghstats/compare/v1.7.3...v1.7.4
 [1.7.3]: https://github.com/hrodrig/gghstats/compare/v1.7.2...v1.7.3
 [1.7.2]: https://github.com/hrodrig/gghstats/compare/v1.7.1...v1.7.2
 [1.7.1]: https://github.com/hrodrig/gghstats/compare/v1.7.0...v1.7.1

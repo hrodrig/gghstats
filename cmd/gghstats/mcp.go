@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -51,6 +52,7 @@ func (l mcpLimits) withDefaults() mcpLimits {
 }
 
 // envPositiveInt parses a positive integer env var; empty or invalid values use fallback.
+// Invalid non-empty values log a warning, matching serve env parsing.
 func envPositiveInt(key string, fallback int) int {
 	v := strings.TrimSpace(os.Getenv(key))
 	if v == "" {
@@ -58,6 +60,7 @@ func envPositiveInt(key string, fallback int) int {
 	}
 	n, err := strconv.Atoi(v)
 	if err != nil || n <= 0 {
+		slog.Warn("invalid env value, using default", "var", key, "value", v, "default", fallback)
 		return fallback
 	}
 	return n
@@ -216,13 +219,20 @@ func mcpRequestLooksForwarded(r *http.Request) bool {
 		strings.TrimSpace(r.Header.Get("Forwarded")) != ""
 }
 
+func newMCPHTTPServer(addr string, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+}
+
 func serveMCPHTTP(ctx context.Context, addr, token string, handler http.Handler) error {
 	h := mcpHTTPGuard(token, handler)
-	httpServer := &http.Server{
-		Addr:              addr,
-		Handler:           h,
-		ReadHeaderTimeout: 10 * time.Second,
-	}
+	httpServer := newMCPHTTPServer(addr, h)
 	errCh := make(chan error, 1)
 	go func() {
 		fmt.Fprintf(os.Stderr, "gghstats mcp listening on %s\n", addr)

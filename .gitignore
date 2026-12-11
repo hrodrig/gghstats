@@ -4,6 +4,7 @@
 
 # Allowlist: repository metadata and top-level project files
 !.gitignore
+!.gitleaks.toml
 !.env.example
 !.dockerignore
 !.goreleaser
@@ -49,6 +50,10 @@
 !contrib/
 !contrib/**
 contrib/man/man1/*.gz
+
+# CI helpers (patch coverage gate)
+!tools/
+!tools/**
 
 # Platform tests (Ansible); local inventory with secrets
 !testing/
