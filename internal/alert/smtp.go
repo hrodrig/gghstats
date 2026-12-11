@@ -113,7 +113,8 @@ func smtpAuth(host, username, password string) smtp.Auth {
 func (s *SMTP) tlsConfig() *tls.Config {
 	cfg := &tls.Config{ServerName: s.Host, MinVersion: tls.VersionTLS12}
 	if s.SkipVerify {
-		cfg.InsecureSkipVerify = true //nolint:gosec // operator opt-in for lab / self-signed
+		// #nosec G402 -- operator opt-in for lab / self-signed
+		cfg.InsecureSkipVerify = true
 	}
 	return cfg
 }
@@ -247,14 +248,6 @@ func (s *SMTP) sendSTARTTLSOptional(ctx context.Context, addr string, auth smtp.
 		return err
 	}
 	return deliverSMTP(ctx, client, from, to, msg)
-}
-
-func (s *SMTP) sendPlain(ctx context.Context, addr string, auth smtp.Auth, from string, to []string, msg []byte) error {
-	conn, err := s.dialTCP(ctx, addr)
-	if err != nil {
-		return err
-	}
-	return s.runSMTPSession(ctx, conn, auth, from, to, msg)
 }
 
 func (s *SMTP) runSMTPSession(ctx context.Context, conn net.Conn, auth smtp.Auth, from string, to []string, msg []byte) error {

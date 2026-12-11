@@ -268,16 +268,18 @@ func (c *Client) StargazersRecentCtx(ctx context.Context, repo string, maxNew in
 		}
 		if resp.StatusCode != http.StatusOK {
 			msg := readHTTPErrBody(resp.Body)
+			// #nosec G104 -- close error is not actionable on this path
 			resp.Body.Close()
 			return nil, fmt.Errorf("stargazers: HTTP %d: %s", resp.StatusCode, msg)
 		}
 		var page []Star
 		if err := json.NewDecoder(resp.Body).Decode(&page); err != nil {
+			// #nosec G104 -- close error is not actionable on this path
 			resp.Body.Close()
 			return nil, fmt.Errorf("stargazers: %w", err)
 		}
 		link := resp.Header.Get("Link")
-		resp.Body.Close()
+		resp.Body.Close() // #nosec G104 -- close error is not actionable after the body is consumed
 
 		stop := false
 		for _, s := range page {
@@ -303,15 +305,6 @@ func (c *Client) StargazersRecentCtx(ctx context.Context, repo string, maxNew in
 }
 
 // --- HTTP helpers ---
-
-func (c *Client) get(path string, dest interface{}) error {
-	return c.getCtx(context.Background(), path, "application/vnd.github+json", dest)
-}
-
-// getWithAccept is retained for test compatibility; defaults to background ctx.
-func (c *Client) getWithAccept(path, accept string, dest interface{}) error {
-	return c.getCtx(context.Background(), path, accept, dest)
-}
 
 // getCtx is the canonical helper: get + JSON decode with retry.
 func (c *Client) getCtx(ctx context.Context, path, accept string, dest interface{}) error {
@@ -368,15 +361,6 @@ func (c *Client) shouldAuthorize(reqURL string) bool {
 	return sameAPIOrigin(c.BaseURL, reqURL)
 }
 
-// getPaginated follows Link headers to collect all pages into a single slice.
-func (c *Client) getPaginated(path string, dest interface{}) error {
-	return c.getPaginatedCtx(context.Background(), path, "application/vnd.github+json", dest)
-}
-
-func (c *Client) getPaginatedWithAccept(path, accept string, dest interface{}) error {
-	return c.getPaginatedCtx(context.Background(), path, accept, dest)
-}
-
 // getPaginatedCtx is the canonical paginated helper: respects retry policy.
 func (c *Client) getPaginatedCtx(ctx context.Context, path, accept string, dest interface{}) error {
 	var allRaw []json.RawMessage
@@ -393,16 +377,18 @@ func (c *Client) getPaginatedCtx(ctx context.Context, path, accept string, dest 
 
 		if resp.StatusCode != http.StatusOK {
 			msg := readHTTPErrBody(resp.Body)
+			// #nosec G104 -- close error is not actionable on this path
 			resp.Body.Close()
 			return fmt.Errorf("HTTP %d: %s", resp.StatusCode, msg)
 		}
 
 		var page []json.RawMessage
 		if err := json.NewDecoder(resp.Body).Decode(&page); err != nil {
+			// #nosec G104 -- close error is not actionable on this path
 			resp.Body.Close()
 			return err
 		}
-		resp.Body.Close()
+		resp.Body.Close() // #nosec G104 -- close error is not actionable after the body is consumed
 
 		allRaw = append(allRaw, page...)
 

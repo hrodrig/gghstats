@@ -46,7 +46,7 @@ func printDayTable(w io.Writer, title string, rows []store.DayRow) {
 
 	fmt.Fprintln(tw, "\t\t")
 	fmt.Fprintf(tw, "Total\t%d\t%d\n", totalCount, totalUniques)
-	tw.Flush()
+	tw.Flush() // #nosec G104 -- flush error is not actionable for terminal output
 
 	if len(rows) > 0 {
 		avg := float64(totalCount) / float64(len(rows))
@@ -70,7 +70,7 @@ func printReferrers(w io.Writer, refs []store.ReferrerRow) {
 		seen[r.Referrer] = true
 		fmt.Fprintf(tw, "%s\t%d\t%d\n", r.Referrer, r.Count, r.Uniques)
 	}
-	tw.Flush()
+	tw.Flush() // #nosec G104 -- flush error is not actionable for terminal output
 }
 
 func printPaths(w io.Writer, paths []store.PathRow) {
@@ -89,5 +89,5 @@ func printPaths(w io.Writer, paths []store.PathRow) {
 		seen[p.Path] = true
 		fmt.Fprintf(tw, "%s\t%d\t%d\n", p.Path, p.Count, p.Uniques)
 	}
-	tw.Flush()
+	tw.Flush() // #nosec G104 -- flush error is not actionable for terminal output
 }

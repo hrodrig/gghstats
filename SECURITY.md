@@ -103,7 +103,7 @@ Normative HTTP auth, middleware, and MCP rules live in **[SPEC.md](SPEC.md)**
   per-request nonces for dashboard scripts).
 - Kernel MPTCP disabled in the binary (`multipathtcp=0` / `SetMultipathTCP(false)`).
 - CI gates: `gofmt`/`govet`/`gocyclo`, race tests, coverage ≥ 80%,
-  `govulncheck`, Grype (dir + image), CodeQL; Dependabot for modules/Actions/Docker.
+  `govulncheck`, gosec, staticcheck, gitleaks, Grype (dir + image), CodeQL; Dependabot for modules/Actions/Docker.
 
 ### Operator hardening checklist
 

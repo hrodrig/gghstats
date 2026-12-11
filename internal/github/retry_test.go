@@ -22,7 +22,7 @@ func TestDoGetWithRetryNilContextUsesBackground(t *testing.T) {
 	c.BaseURL = srv.URL
 	c.SetRetry(RetryConfig{MaxAttempts: 1, BaseDelay: time.Millisecond, MaxDelay: 10 * time.Millisecond})
 
-	resp, err := c.doGetWithRetry(nil, "/x", "application/vnd.github+json")
+	resp, err := c.doGetWithRetry(nil, "/x", "application/vnd.github+json") //lint:ignore SA1012 nil context is the behavior under test
 	if err != nil {
 		t.Fatal(err)
 	}

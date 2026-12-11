@@ -39,10 +39,11 @@ func Open(path string) (*Store, error) {
 
 	s := &Store{db: db}
 	if err := s.migrate(); err != nil {
-		db.Close()
+		db.Close() // #nosec G104 -- close error is not actionable while returning the migrate error
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
 	if err := chmodDBFiles(path); err != nil {
+		// #nosec G104 -- close error is not actionable while returning the chmod error
 		db.Close()
 		return nil, err
 	}
@@ -1002,7 +1003,7 @@ func (s *Store) CloneDateExtentForRepos(repos []string) (minDate, maxDate string
 	for i, n := range repos {
 		args[i] = n
 	}
-	q := fmt.Sprintf(`SELECT MIN(date), MAX(date) FROM clones WHERE repo IN (%s)`, ph)
+	q := fmt.Sprintf(`SELECT MIN(date), MAX(date) FROM clones WHERE repo IN (%s)`, ph) // #nosec G201 -- placeholders are generated question marks; values stay bound
 	var minNS, maxNS sql.NullString
 	if err := s.db.QueryRow(q, args...).Scan(&minNS, &maxNS); err != nil {
 		return "", "", false, err
@@ -1041,7 +1042,7 @@ func (s *Store) AggregatedClonesByDayForRepos(repos []string, from, to string) (
 		return nil, nil
 	}
 	ph := placeholders(len(repos))
-	q := fmt.Sprintf(
+	q := fmt.Sprintf( // #nosec G201 -- placeholders are generated question marks; values stay bound
 		`SELECT date, SUM(count), SUM(uniques) FROM clones WHERE repo IN (%s) AND date >= ? AND date <= ? GROUP BY date ORDER BY date`,
 		ph,
 	)
@@ -1498,7 +1499,7 @@ func (s *Store) queryPopular(table, col, repo string, days int) ([]PopularItem, 
 	if days > 0 {
 		dateFilter = fmt.Sprintf("date >= date('now', '-%d day')", days)
 	}
-	query := fmt.Sprintf(
+	query := fmt.Sprintf( // #nosec G201 -- table and column are fixed caller identifiers; day count is an integer
 		`SELECT %[1]s, SUM(count_delta), SUM(uniques_delta) FROM %[2]s
 		 WHERE repo=? AND %[3]s
 		 GROUP BY %[1]s
@@ -1603,7 +1604,7 @@ func (s *Store) DayCount(table, repo, date string) (int, error) {
 		return 0, fmt.Errorf("unsupported table %q", table)
 	}
 	var n sql.NullInt64
-	q := fmt.Sprintf(`SELECT count FROM %s WHERE repo=? AND date=?`, table)
+	q := fmt.Sprintf(`SELECT count FROM %s WHERE repo=? AND date=?`, table) // #nosec G201 -- table is allow-listed to clones or views
 	err := s.db.QueryRow(q, repo, date).Scan(&n)
 	if err == sql.ErrNoRows {
 		return 0, nil

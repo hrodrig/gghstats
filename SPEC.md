@@ -319,7 +319,7 @@ Before merging to **`main`** or publishing a tagged release, **`make release-che
 | **`make test`** | `go test -race ./...` |
 | **`make cover`** | Statement coverage **≥ 80%** project-wide (`go tool cover -func`; fails below the floor) |
 | **`make cover-patch-check`** | Changed coverable Go lines **≥ 80%** vs `BASE` (`tools/coverpatch`; CI job **Patch coverage gate (≥80%)**) |
-| **`make security`** | govulncheck, gocyclo, Grype directory scan |
+| **`make security`** | govulncheck, gocyclo, Grype directory scan, gosec, staticcheck, and gitleaks |
 | **`make docker-scan`** | Image build + Grype (`--fail-on high`); requires Docker |
 
 **Hard rule:** do not tag or run `make release` if coverage is below **80%**. Raise coverage with tests (or shrink untested surface) before release — do not lower the floor without a SPEC + CHANGELOG note.

@@ -97,10 +97,6 @@ func markFired(db *store.Store, key, mode, today string) error {
 	}
 }
 
-func evaluateTrafficRule(db *store.Store, rule RuleSpec, now time.Time, today, publicURL string) ([]Payload, error) {
-	return evaluateTrafficRuleScoped(db, store.ReportVisibility{IncludePrivate: true}, rule, now, today, publicURL)
-}
-
 func evaluateTrafficRuleScoped(db *store.Store, scope store.ReportVisibility, rule RuleSpec, now time.Time, today, publicURL string) ([]Payload, error) {
 	switch rule.Scope {
 	case "all_repos":
@@ -144,10 +140,6 @@ func evaluateTrafficRuleScoped(db *store.Store, scope store.ReportVisibility, ru
 	}
 }
 
-func evalOne(db *store.Store, rule RuleSpec, repo string, now time.Time, today, publicURL string) (Payload, bool, error) {
-	return evalOneScoped(db, store.ReportVisibility{IncludePrivate: true}, rule, repo, now, today, publicURL)
-}
-
 func evalOneScoped(db *store.Store, scope store.ReportVisibility, rule RuleSpec, repo string, now time.Time, today, publicURL string) (Payload, bool, error) {
 	value, detail, err := metricValueScoped(db, scope, rule, repo, now, today)
 	if err != nil {
@@ -182,10 +174,6 @@ func evalOneScoped(db *store.Store, scope store.ReportVisibility, rule RuleSpec,
 	return p, true, nil
 }
 
-func metricValue(db *store.Store, rule RuleSpec, repo string, now time.Time, today string) (float64, string, error) {
-	return metricValueScoped(db, store.ReportVisibility{IncludePrivate: true}, rule, repo, now, today)
-}
-
 func metricValueScoped(db *store.Store, scope store.ReportVisibility, rule RuleSpec, repo string, now time.Time, today string) (float64, string, error) {
 	metric := rule.Metric
 	window := rule.Window
@@ -217,10 +205,6 @@ func metricValueScoped(db *store.Store, scope store.ReportVisibility, rule RuleS
 	default:
 		return 0, "", fmt.Errorf("unsupported window %q", window)
 	}
-}
-
-func lifetimeAllRepos(db *store.Store, metric string) (float64, string, error) {
-	return lifetimeAllReposScoped(db, store.ReportVisibility{IncludePrivate: true}, metric)
 }
 
 func lifetimeAllReposScoped(db *store.Store, scope store.ReportVisibility, metric string) (float64, string, error) {

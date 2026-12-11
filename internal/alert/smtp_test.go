@@ -57,6 +57,21 @@ func TestBuildSMTPMessage(t *testing.T) {
 	}
 }
 
+func TestSMTPTLSConfigSkipVerify(t *testing.T) {
+	s := &SMTP{Host: "smtp.example.com"}
+	if s.tlsConfig().InsecureSkipVerify {
+		t.Fatal("SkipVerify default should keep certificate checks")
+	}
+	s.SkipVerify = true
+	cfg := s.tlsConfig()
+	if !cfg.InsecureSkipVerify {
+		t.Fatal("SkipVerify should set InsecureSkipVerify")
+	}
+	if cfg.ServerName != "smtp.example.com" {
+		t.Fatalf("ServerName = %q", cfg.ServerName)
+	}
+}
+
 func TestBuildSMTPMessage_sanitizesCRLF(t *testing.T) {
 	msg := string(buildSMTPMessage("from\r@ex.com", []string{"a@\r\nx.com", "b@y.com"}, "subj", "body"))
 	if strings.Contains(msg, "\r\nFrom: from\r") || strings.Contains(msg, "a@\r") {

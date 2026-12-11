@@ -518,9 +518,11 @@ func TestNewFormatLogHandlerWritesToStderrWhenNil(t *testing.T) {
 	if h == nil {
 		t.Fatal("expected non-nil handler")
 	}
+	//lint:ignore SA1012 handler must accept a nil context
 	if !h.Enabled(nil, slog.LevelInfo) {
 		t.Error("expected info level to be enabled")
 	}
+	//lint:ignore SA1012 handler must accept a nil context
 	if h.Enabled(nil, slog.LevelDebug) {
 		t.Error("expected debug level to be disabled")
 	}
@@ -533,6 +535,7 @@ func TestFormatLogHandlerHandleWritesCorrectFormat(t *testing.T) {
 	record := slog.NewRecord(time.Date(2026, 6, 25, 1, 0, 0, 0, time.UTC), slog.LevelInfo, "test message", 0)
 	record.Add("key1", "value1", "key2", 42)
 
+	//lint:ignore SA1012 handler must accept a nil context
 	if err := h.Handle(nil, record); err != nil {
 		t.Fatalf("Handle: %v", err)
 	}
@@ -555,6 +558,7 @@ func TestFormatLogHandlerHandleNoAttrs(t *testing.T) {
 
 	record := slog.NewRecord(time.Date(2026, 6, 25, 1, 0, 0, 0, time.UTC), slog.LevelWarn, "no attrs", 0)
 
+	//lint:ignore SA1012 handler must accept a nil context
 	if err := h.Handle(nil, record); err != nil {
 		t.Fatalf("Handle: %v", err)
 	}

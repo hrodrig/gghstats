@@ -130,7 +130,7 @@ func NewSettingsManager(path string, defaults EditableSettings, enabledLocales [
 		return m, nil
 	}
 
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) // #nosec G304 -- settings path is chosen by the operator configuration
 	if errors.Is(err, os.ErrNotExist) {
 		return m, nil
 	}

@@ -1,0 +1,12 @@
+title = "gghstats"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "README curl examples use the placeholder token my-api-token"
+regexTarget = "line"
+regexes = [
+  '''x-api-token:\s*my-api-token''',
+  '''x-api-token:\s*your-token''',
+]

@@ -4,6 +4,7 @@
 
 # Allowlist: repository metadata and top-level project files
 !.gitignore
+!.gitleaks.toml
 !.env.example
 !.dockerignore
 !.goreleaser

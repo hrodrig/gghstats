@@ -54,11 +54,6 @@ func RunMilestoneRules(ctx context.Context, cfg EvalConfig) {
 	}
 }
 
-// crossedMilestones returns thresholds already reached by current repos.stars, ascending.
-func crossedMilestones(db *store.Store, rule RuleSpec) ([]int, error) {
-	return crossedMilestonesScoped(db, store.ReportVisibility{IncludePrivate: true}, rule)
-}
-
 func crossedMilestonesScoped(db *store.Store, scope store.ReportVisibility, rule RuleSpec) ([]int, error) {
 	sum, err := db.ReportRepoByName(scope, rule.Repo)
 	if err != nil {
