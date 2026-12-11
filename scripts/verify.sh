@@ -81,10 +81,26 @@ cp -f "$ARTIFACT" "${_tmpdir}/${_basename}"
 
 (
   cd "${_tmpdir}"
+  # Require an exact checksum line for this artifact. A missing entry must fail
+  # even when sha256sum -c exits 0 on empty input (Darwin and some BusyBox builds).
+  _cksum_line=""
+  while IFS= read -r _line || [ -n "${_line}" ]; do
+    _file=${_line#* }
+    _file=${_file# }
+    _file=${_file#\*}
+    if [ "${_file}" = "${_basename}" ]; then
+      _cksum_line=${_line}
+      break
+    fi
+  done < checksums.txt
+  if [ -z "${_cksum_line}" ]; then
+    echo "checksum entry missing for ${_basename}" >&2
+    exit 1
+  fi
   if command -v sha256sum >/dev/null 2>&1; then
-    grep " ${_basename}\$" checksums.txt | sha256sum -c -
+    printf '%s\n' "${_cksum_line}" | sha256sum -c -
   elif command -v shasum >/dev/null 2>&1; then
-    grep " ${_basename}\$" checksums.txt | shasum -a 256 -c -
+    printf '%s\n' "${_cksum_line}" | shasum -a 256 -c -
   else
     echo "sha256sum or shasum required" >&2
     exit 1

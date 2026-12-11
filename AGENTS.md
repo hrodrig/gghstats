@@ -17,7 +17,7 @@ Do the **VERSION bump as a dedicated commit on `develop`** after the feature/doc
 | # | Artifact | Action |
 |---|----------|--------|
 | 1 | **`VERSION`** | New semver without `v` (e.g. `0.10.2`) |
-| 2 | **`README.md`** | Static **Version** badge `version-<semver>`; fix any “current release” tables that hard-code the old tag; drop dead badges |
+| 2 | **`README.md`** | Static **Version** badge `version-<semver>`; fix any “current release” tables that hard-code the old tag; update install and verify examples to the new tag; drop dead badges |
 | 3 | **`CHANGELOG.md`** | Move `[Unreleased]` notes into `## [<semver>] - YYYY-MM-DD`; update compare links at bottom |
 | 4 | **`SPEC.md`** | Header “as of **v\<semver\>**” when the normative contract matches that release |
 | 5 | **`contrib/man/man1/gghstats.1`** | `.TH` line: month/year + `gghstats v<semver>` |
