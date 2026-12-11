@@ -1,6 +1,6 @@
 # Plan — v1.8.0
 
-**Status:** **Open** — planning; topic PRs → `develop` only. Current pin is **v1.7.4**. The **v1.7.4** hygiene patch is recorded in [plan-v1.7.0.md](plan-v1.7.0.md). This band starts feature work after that patch.
+**Status:** **Open** — planning; topic PRs → `develop` only. Current pin is **v1.7.5**. The **v1.7.4** hygiene patch and the **v1.7.5** install, verify, and base URL patch are recorded in [plan-v1.7.0.md](plan-v1.7.0.md). This band starts feature work after that patch.
 
 Parent: [ROADMAP.md](../ROADMAP.md) · Spec: [SPEC.md](../SPEC.md) · Prior band: [plan-v1.7.0.md](plan-v1.7.0.md).
 
@@ -31,7 +31,7 @@ These are **not** release blockers for the post-yank **1.7.x** line; track them 
 
 ## Leftovers from 2026-12-06/07 audits (not 1.7.3 blockers)
 
-**v1.7.4** is the pin. No new P0. Items below wait for 1.8 unless they were pulled into the **1.7.4** patch listed in [plan-v1.7.0.md](plan-v1.7.0.md).
+**v1.7.5** is the pin. No new P0. Items below wait for 1.8 unless they were pulled into the **1.7.4** patch listed in [plan-v1.7.0.md](plan-v1.7.0.md).
 
 | Item | Status | Notes |
 |------|--------|-------|
