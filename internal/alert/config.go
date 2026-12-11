@@ -49,7 +49,7 @@ type SinkSpec struct {
 	To             string `json:"to,omitempty"`
 	UseTLS         bool   `json:"use_tls,omitempty"`         // implicit TLS (e.g. 465)
 	SkipVerify     bool   `json:"skip_verify,omitempty"`     // insecure; tests / lab only
-	AllowPlaintext bool   `json:"allow_plaintext,omitempty"` // cleartext on 587 when STARTTLS missing (lab only)
+	AllowPlaintext bool   `json:"allow_plaintext,omitempty"` // cleartext when STARTTLS is missing (lab only)
 }
 
 // ResolvedSink is a sink ready to deliver (secrets resolved from the environment).

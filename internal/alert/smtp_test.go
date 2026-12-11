@@ -142,7 +142,7 @@ func TestSMTP_Send_contextCanceled(t *testing.T) {
 	}
 }
 
-func TestSMTP_Send_plain(t *testing.T) {
+func TestSMTP_Send_non587_noSTARTTLS_refused(t *testing.T) {
 	srv := startFakeSMTP(t)
 	defer srv.Close()
 
@@ -151,6 +151,48 @@ func TestSMTP_Send_plain(t *testing.T) {
 		Port: srv.port,
 		From: "gghstats@example.com",
 		To:   []string{"ops@example.com"},
+	}
+	err := s.Send(context.Background(), Payload{Kind: KindTraffic, Metric: "stars", Value: "SECRET-BODY-CANARY"})
+	if err == nil || !strings.Contains(err.Error(), "STARTTLS") {
+		t.Fatalf("want STARTTLS refusal, got err=%v", err)
+	}
+	if len(srv.messages()) != 0 {
+		t.Fatalf("want no message delivered, got %d", len(srv.messages()))
+	}
+}
+
+func TestSMTP_Send_authConfiguredWithoutAUTH(t *testing.T) {
+	srv := startFakeSMTP(t)
+	defer srv.Close()
+
+	s := &SMTP{
+		Host:           "127.0.0.1",
+		Port:           srv.port,
+		Username:       "alerts@example.com",
+		Password:       "secret",
+		From:           "gghstats@example.com",
+		To:             []string{"ops@example.com"},
+		AllowPlaintext: true,
+	}
+	err := s.Send(context.Background(), Payload{Kind: KindTraffic, Metric: "stars", Value: "ok"})
+	if err == nil || !strings.Contains(err.Error(), "AUTH") {
+		t.Fatalf("want AUTH refusal, got err=%v", err)
+	}
+	if len(srv.messages()) != 0 {
+		t.Fatalf("want no message delivered, got %d", len(srv.messages()))
+	}
+}
+
+func TestSMTP_Send_plain(t *testing.T) {
+	srv := startFakeSMTP(t)
+	defer srv.Close()
+
+	s := &SMTP{
+		Host:           "127.0.0.1",
+		Port:           srv.port,
+		From:           "gghstats@example.com",
+		To:             []string{"ops@example.com"},
+		AllowPlaintext: true,
 	}
 	p := Payload{
 		Kind: KindTraffic, Version: "0.10.1", Repo: "hrodrig/pgwd",

@@ -40,6 +40,27 @@ func TestRunServeBuildsHandlerBeforeListenFailure(t *testing.T) {
 	}
 }
 
+func TestRunServeDemoListenFailureDoesNotPanic(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	port := strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
+
+	t.Setenv("GGHSTATS_GITHUB_TOKEN", "")
+	t.Setenv("GGHSTATS_DB", filepath.Join(t.TempDir(), "serve.db"))
+	t.Setenv("GGHSTATS_HOST", "127.0.0.1")
+	t.Setenv("GGHSTATS_PORT", port)
+	t.Setenv("GGHSTATS_OPEN_BROWSER", "false")
+	t.Setenv("GGHSTATS_ENABLE_COLLECTOR", "false")
+
+	err = runServe([]string{"--demo", "--port", port})
+	if err == nil {
+		t.Fatal("expected listen failure on an occupied port")
+	}
+}
+
 func TestRunServeMissingToken(t *testing.T) {
 	t.Setenv("GGHSTATS_GITHUB_TOKEN", "")
 	if err := runServe(nil); err == nil {
