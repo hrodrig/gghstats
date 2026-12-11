@@ -556,7 +556,7 @@ GGHSTATS_ALERT_SINKS='[{
 }]'
 ```
 
-Port **587** uses STARTTLS; set `"use_tls":true` for implicit TLS (e.g. 465). `from_env` optional (defaults to `user`). Multiple `to` addresses: semicolon or comma separated.
+Port **587** uses STARTTLS; set `"use_tls":true` for implicit TLS (e.g. 465). Other ports attempt STARTTLS when the server advertises it and refuse cleartext unless `"allow_plaintext":true`. A configured SMTP username fails when the server does not advertise AUTH. `from_env` optional (defaults to `user`). Multiple `to` addresses: semicolon or comma separated.
 
 **Loki (first-class sink — same band as Slack/webhook):**
 

@@ -24,7 +24,7 @@ type SMTP struct {
 	To             []string
 	UseTLS         bool // implicit TLS (e.g. port 465)
 	SkipVerify     bool
-	AllowPlaintext bool // allow cleartext on port 587 when server omits STARTTLS (lab only)
+	AllowPlaintext bool // allow cleartext when the server omits STARTTLS (lab only)
 }
 
 func (s *SMTP) Type() string { return TypeSMTP }
@@ -243,6 +243,8 @@ func (s *SMTP) sendSTARTTLSOptional(ctx context.Context, addr string, auth smtp.
 		if err := client.StartTLS(s.tlsConfig()); err != nil {
 			return fmt.Errorf("smtp STARTTLS: %w", err)
 		}
+	} else if !s.AllowPlaintext {
+		return fmt.Errorf("smtp: server does not support STARTTLS (refusing plaintext on port %d)", s.Port)
 	}
 	if err := s.smtpAuthenticate(ctx, client, auth); err != nil {
 		return err
@@ -271,7 +273,7 @@ func (s *SMTP) smtpAuthenticate(ctx context.Context, client *smtp.Client, auth s
 	}
 	ok, _ := client.Extension("AUTH")
 	if !ok {
-		return nil
+		return fmt.Errorf("smtp: server does not advertise AUTH")
 	}
 	if err := client.Auth(auth); err != nil {
 		return fmt.Errorf("smtp auth: %w", err)

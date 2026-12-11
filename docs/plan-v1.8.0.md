@@ -64,6 +64,34 @@ Validated against `develop` `1197789`. No confirmed critical auth bypass. Small 
 | **Collector hash wording** | Parked | The hash is SHA-256 of 8 booleans, truncated to 16 hex digits, so at most 256 inputs. The payload already sends those flags. The code comment says the hash is not reversible. Treat it as dedupe, not strong anonymization. Collector remains opt-in and off by default. |
 | **Stop GitHub retries when the rate-limit wait is `>= MaxDelay`** | Parked | Left out of 1.7.4 because it changes retry behavior. Today `serverBackoffHint` ignores `X-RateLimit-Reset` / `Retry-After` when the wait is `>= MaxDelay` and falls back to exponential backoff with jitter, capped at `MaxDelay`. That can retry before GitHub's reset and spend quota. Stopping retries in that case needs a decision on the returned error and updated retry tests. |
 
+## Leftovers from the 2026-12-10 Hermes and Mavis audits (not 1.7.4)
+
+Validated against `develop` `e76776d`. Small SMTP and demo-shutdown fixes are listed on the parked **1.7.4** slice in [plan-v1.7.0.md](plan-v1.7.0.md). The rows below need a behavior choice, stay on **#213**, or are hygiene for this band. No new issue per finding.
+
+| Item | Status | Notes |
+|------|--------|-------|
+| **`/metrics` scrape protection** | Parked | `/metrics` is public by documentation and exempt from whitelist and rate limit. Per-repo names appear only with `GGHSTATS_METRICS_PER_REPO=true`, and only for report-visible repos. Decide between a scrape token, the API token, or keeping edge protection. |
+| **Snapshot and delta errors stay non-fatal** | Parked | Already listed above. Reconfirmed: referrer, path, star, `UpdateDeltasSince`, and `RecordTrafficMetricFailure` errors are logged, and the cycle can still finish with `ReposFailed == 0`. |
+| **Alert engine coverage** | Parked | Core rule and sink paths already have tests. Add cases for the remaining delivery branches with the SMTP fixes. |
+| **Reverse-proxy transport timeouts** | Parked | `http.DefaultTransport` has dial and TLS handshake timeouts and no `ResponseHeaderTimeout`. Track with the reverse-proxy body cap. The transport does not follow redirects. |
+| **`X-Real-IP` trusted-set check** | Parked | A trusted peer's `X-Real-IP` is accepted even when that address is itself trusted. The `X-Forwarded-For` path already rejects a trusted hop. |
+| **MCP forwarded check ignores `X-Real-IP`** | Parked | Tokenless `mcpHTTPGuard` treats `X-Forwarded-For` and `Forwarded` as forwarded. A proxy that sets only `X-Real-IP` does not trip that guard. Related to the standalone loopback `Host` / `Origin` checks above. |
+| **`localhost` bind host** | Parked | `isLoopbackBindHost` recognizes loopback IPs only. `GGHSTATS_HOST=localhost` leaves local-only Settings off. |
+| **Traffic download filename** | Parked | `Content-Disposition` uses the request repo name after the repo is found. Normal stored names cannot carry header separators. Validate with `NormalizeRepoFullName` as defense in depth. |
+| **`addColumnIfMissing` identifiers** | Parked | Table and column names are interpolated. Current callers pass constants. Reject anything outside an identifier allowlist if the helper is reused. |
+| **Star history writes** | Parked | Star history persists one autocommit write per star. Batch those writes in one transaction. |
+| **Issue count fallback** | Parked | When the open-PR listing fails and no stored row exists, the combined open count is stored as issues. Persist an unknown state or expose the fallback. |
+| **GitHub error body drain** | Parked | `readHTTPErrBody` reads at most 4 KiB and does not drain the rest, so the connection is not reused. |
+| **Store error context** | Parked | Several store errors return without operation context. Wrap them with the operation and identifier. |
+| **Boolean env parsers** | Parked | Rate-limit enable parsing, CLI `envBool`, and alert `envBool` disagree. Share one parser and warn on unrecognized non-empty values. |
+| **Inline alert secrets** | Parked | SMTP and webhook inline secret fields are accepted outside tests. Reject or warn when they are set in operator config. |
+| **SMTP `skip_verify` scope** | Parked | `skip_verify` is an operator opt-in and defaults to false. It is not limited to a lab environment. Decide whether a second explicit allow flag and a startup warning are required. |
+| **Locale cookie annotation** | Parked | The locale cookie omits `HttpOnly` because the settings UI writes it from JavaScript. The scanner branch records that exception with `#nosec G124`. |
+| **`golang.org/x/net` floor and outdated modules** | Parked | The replace floor stays `v0.62.0`. A newer module patch alone does not change the floor. Revisit with dependency updates when an advisory requires it. |
+| **Patch coverage minimum in CI** | Parked | The CI job passes `-min=80`, matching `COVER_MIN_PERCENT` today. Read the Makefile value so the two gates cannot drift. |
+| **gocyclo threshold** | Parked | The project gate stays `gocyclo -over 15`. Aligning with a stricter family threshold is optional hygiene. |
+| **Supply-chain leftovers (`#213`)** | Open | Pin the Grype image by digest, and require cosign in `scripts/install.sh` and `scripts/verify.sh`. Already tracked on #213. |
+
 ## Product candidates (inspired by RepoEasy)
 
 Inspiration only — MIT OSS peer [Siekwie/RepoEasy](https://github.com/Siekwie/RepoEasy) / [dev.to write-up](https://dev.to/siekwiedev/github-only-keeps-14-days-of-repo-traffic-i-built-an-open-source-tool-that-keeps-all-of-it-4jik). **Do not** copy their hosted freemium/Stripe model into this repo. Fit ideas to gghstats principles (single binary, SQLite, PAT-only, no in-tree SPA).
@@ -88,4 +116,5 @@ Priority for this band (or explicit defer with rationale):
 - [ ] RepoEasy-inspired candidates above: at least **Pri 1–3** scoped into issues (or deferred with rationale); stretch items parked or cut
 - [ ] 2026-12-06/07 audit leftovers above scoped, landed, or deferred with rationale
 - [ ] 2026-12-10 audit leftovers above scoped, landed, or deferred with rationale
+- [ ] 2026-12-10 Hermes and Mavis leftovers above scoped, landed, or deferred with rationale
 - [ ] `plan ↔ ROADMAP ↔ SPEC ↔ CHANGELOG` in lockstep

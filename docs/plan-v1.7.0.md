@@ -54,7 +54,7 @@ DX-check / doctor / keyboard / shareable URL from [plan-v1.6.x.md](plan-v1.6.x.m
 
 `SECURITY.md` threat model already landed on `develop` via [#224](https://github.com/hrodrig/gghstats/pull/224). It stays on `develop` until the 1.7.4 cut.
 
-Parked for that patch (Sonet audit 2026-12-07, validated; **no P0**). Small confirmed items from the Fable audit of `develop` `1197789` (2026-12-10) join this slice. Implementation is on the topic branch; the tag still waits for explicit ship OK.
+Parked for that patch (Sonet audit 2026-12-07, validated; **no P0**). Small confirmed items from the Fable audit of `develop` `1197789` (2026-12-10) join this slice. Validated Hermes items from `develop` `e76776d` also join this slice: SMTP cleartext refusal outside port 587, SMTP AUTH required when a username is set, and the demo-mode nil coordinator wait. Implementation is on the topic branch; the tag still waits for explicit ship OK.
 
 | Item | Why it is in 1.7.4 | Notes |
 |------|--------------------|-------|
@@ -67,10 +67,13 @@ Parked for that patch (Sonet audit 2026-12-07, validated; **no P0**). Small conf
 | Recover panics in `afterSync` | Alert evaluation runs without `recover`; a panic stops the process | Log the panic and keep serving. |
 | Warn on invalid `GGHSTATS_MCP_MAX_DAYS` / `GGHSTATS_MCP_MAX_ROWS` | Invalid env values fall back to defaults with no log | Match the invalid-env warning already used by `serve`. CLI flags already reject non-positive values. |
 | CHANGELOG `[Unreleased]` | `SECURITY.md`, the fixes above, and the `#229`–`#233` security follow-ups already on `develop` | Docs-only for #224 until the cut |
+| SMTP: refuse cleartext on non-587 when STARTTLS is missing | `AllowPlaintext` was ignored outside port 587 | Same refusal as port 587. Local relays can still opt in with `allow_plaintext`. |
+| SMTP: fail when a username is set and AUTH is missing | Auth was skipped and the message was delivered unauthenticated | Applies to every SMTP path that calls `smtpAuthenticate`. |
+| Demo shutdown: skip `Coordinator.Wait` when sync is disabled | Demo mode leaves the coordinator nil, and listen failure or shutdown panicked | Return the listen or serve error instead. |
 
-Out of 1.7.4 (track on [plan-v1.8.0.md](plan-v1.8.0.md)): limiter map cap / IPv6 `/64`, SQLite umask/`0600` before open, migrations in a transaction, reverse-proxy reserved prefixes + POST body cap, fuzz/property tests on auth+identity, MCP stream `WriteTimeout`, standalone MCP Bearer rate limit and loopback `Host`/`Origin` checks, Settings session revocation and a dedicated HMAC key, limiter `Shutdown` `sync.Once`, `Retry-After` vs `Period`, `SetMetrics` mutex, sync `lastError` redaction, and stopping GitHub retries when the `X-RateLimit-Reset` / `Retry-After` wait is `>= MaxDelay`.
+Out of 1.7.4 (track on [plan-v1.8.0.md](plan-v1.8.0.md)): limiter map cap / IPv6 `/64`, SQLite umask/`0600` before open, migrations in a transaction, reverse-proxy reserved prefixes + POST body cap, fuzz/property tests on auth+identity, MCP stream `WriteTimeout`, standalone MCP Bearer rate limit and loopback `Host`/`Origin` checks, Settings session revocation and a dedicated HMAC key, limiter `Shutdown` `sync.Once`, `Retry-After` vs `Period`, `SetMetrics` mutex, sync `lastError` redaction, stopping GitHub retries when the `X-RateLimit-Reset` / `Retry-After` wait is `>= MaxDelay`, and the Hermes/Mavis leftovers from `develop` `e76776d` listed on the 1.8 plan.
 
-Not defects (do not schedule): Settings session issuance without a handler-local token check — `POST /api/v1/settings/session` is wrapped in `apiMiddleware` and requires `x-api-token`. Prefer `GGHSTATS_GITHUB_TOKEN` / `GGHSTATS_MCP_TOKEN` over `--token` / `--mcp-token` as operator guidance; keep the flags. Unescaped `owner/name` in GitHub paths stays defense in depth while `NormalizeRepoFullName` and GitHub-sourced names remain the inputs.
+Not defects (do not schedule): Settings session issuance without a handler-local token check — `POST /api/v1/settings/session` is wrapped in `apiMiddleware` and requires `x-api-token`. Prefer `GGHSTATS_GITHUB_TOKEN` / `GGHSTATS_MCP_TOKEN` over `--token` / `--mcp-token` as operator guidance; keep the flags. Unescaped `owner/name` in GitHub paths stays defense in depth while `NormalizeRepoFullName` and GitHub-sourced names remain the inputs. Settings cookie `Secure: true` stays independent of `X-Forwarded-Proto`.
 
 ---
 

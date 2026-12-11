@@ -21,6 +21,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - **Settings persistence:** presentation settings are written to a temp file and renamed into place, so an interrupted write does not leave truncated JSON.
 - **Post-sync alerts:** a panic in the `afterSync` callback is logged and does not stop the process.
 - **MCP limit env:** invalid `GGHSTATS_MCP_MAX_DAYS` and `GGHSTATS_MCP_MAX_ROWS` values log a warning and keep the defaults.
+- **SMTP cleartext:** ports other than 587 refuse delivery when the server omits STARTTLS, unless `allow_plaintext` is set.
+- **SMTP AUTH:** a configured username fails when the server does not advertise AUTH, instead of sending unauthenticated.
+- **Demo shutdown:** listen failure or shutdown in demo mode returns the serve error instead of panicking on a nil sync coordinator.
 
 - **Alert HTTP redirects (`#231`):** the default notify client does not follow `3xx` responses, so a webhook URL with a path secret is not sent as `Referer` to another host.
 - **GitHub client PAT scope (`#229`):** refuse absolute pagination `Link` URLs and HTTP redirects outside the configured API origin; attach `Authorization` only when the request host matches `BaseURL` (GHE `/api/v3` same-origin Links still work).
@@ -39,7 +42,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 ### Documentation
 
 - **`SECURITY.md` (`#224`):** operator threat model, residual auth risks, and hardening checklist. Already on `develop`; ships with the next tag (parked **1.7.4**, not before Thu/Fri 2026-12-10/11).
-- **Plans:** hold further 1.7.x cuts so **1.7.3** can settle; park 1.7.4 hygiene and 1.8 leftovers from the 2026-12-06/07 audits, plus the validated 2026-12-10 audit split between that patch and 1.8, including later low-risk sync, collector, and MCP catalog notes. The optional GitHub retry cutoff when the rate-limit wait is `>= MaxDelay` is parked for 1.8 because it changes retry behavior.
+- **Plans:** hold further 1.7.x cuts so **1.7.3** can settle; park 1.7.4 hygiene and 1.8 leftovers from the 2026-12-06/07 audits, plus the validated 2026-12-10 audit split between that patch and 1.8, including later low-risk sync, collector, and MCP catalog notes. The optional GitHub retry cutoff when the rate-limit wait is `>= MaxDelay` is parked for 1.8 because it changes retry behavior. Validated Hermes and Mavis findings from `develop` `e76776d` park the SMTP and demo-shutdown fixes for 1.7.4 and the remaining design and hygiene items for 1.8.
 
 ## [1.7.3] - 2026-12-05
 

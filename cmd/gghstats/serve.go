@@ -415,12 +415,19 @@ func runServe(args []string) error {
 	}
 
 	err = serveHTTP(ctx, srv, cfg, cancel)
+	waitSyncCoordinator(coord)
+	return err
+}
+
+func waitSyncCoordinator(coord *sync.Coordinator) {
+	if coord == nil {
+		return
+	}
 	waitCtx, waitCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer waitCancel()
 	if werr := coord.Wait(waitCtx); werr != nil {
 		slog.Warn("sync did not finish before shutdown", "error", werr)
 	}
-	return err
 }
 
 func loadEditableRuntimeSettings(cfg serveConfig, db *store.Store) (bool, *server.SettingsManager, server.EditableSettings, []string, error) {
