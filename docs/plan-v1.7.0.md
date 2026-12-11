@@ -1,6 +1,6 @@
 # Plan — v1.7.0
 
-**Status:** **1.7.x patches shipped** — `v1.7.0` yanked 2026-12-05 (**do not install**). Hardening in **v1.7.1** / **v1.7.2**; Chart.js blank-canvas fix in **v1.7.3**; audit hygiene in **v1.7.4** (current pin). Feature band: [plan-v1.8.0.md](plan-v1.8.0.md).
+**Status:** **1.7.x patches shipped** — `v1.7.0` yanked 2026-12-05 (**do not install**). Hardening in **v1.7.1** / **v1.7.2**; Chart.js blank-canvas fix in **v1.7.3**; audit hygiene in **v1.7.4**; install, verify, and GitHub API base URL patch in **v1.7.5** (current pin). Feature band: [plan-v1.8.0.md](plan-v1.8.0.md).
 **Issues (band):** [#86](https://github.com/hrodrig/gghstats/issues/86) · [#97](https://github.com/hrodrig/gghstats/issues/97) · [#124](https://github.com/hrodrig/gghstats/issues/124)  
 **Constraint:** ~8k production installs — **zero silent history loss** on the identity track.
 
@@ -39,7 +39,8 @@ Three parallel tracks, one release band:
 | **1.6.9** | Historical rollback pin (pre-identity). |
 | **1.7.0** | Identity (`migrateV9`) + MCP MVP + MWG P1–P2 — **yanked**. |
 | **1.7.1–1.7.3** | Audit/identity/MCP harden + Chart.js canvas fix. |
-| **1.7.4** | Audit hygiene patch (see below). No new product surface. **Current pin: 1.7.4**. |
+| **1.7.4** | Audit hygiene patch (see below). No new product surface. |
+| **1.7.5** | Install examples, strict `verify.sh` checksum match, and GitHub API base URL validation. Raises the `golang.org/x/net` floor to `v0.65.0`. No new product surface. **Current pin: 1.7.5**. |
 | **1.7.x** | Further patches only if 1.7.3 needs a production fix. |
 | **1.8+ / later** | Optional `migrateV10` PK rebuild / DROP TEXT; MCP write tools if ever |
 | **2.0.0** | Line B — out of scope |
@@ -72,6 +73,19 @@ Included in that patch (Sonet audit 2026-12-07, validated; **no P0**). Small con
 | Demo shutdown: skip `Coordinator.Wait` when sync is disabled | Demo mode leaves the coordinator nil, and listen failure or shutdown panicked | Return the listen or serve error instead. |
 
 Out of 1.7.4 (track on [plan-v1.8.0.md](plan-v1.8.0.md)): limiter map cap / IPv6 `/64`, SQLite umask/`0600` before open, migrations in a transaction, reverse-proxy reserved prefixes + POST body cap, fuzz/property tests on auth+identity, MCP stream `WriteTimeout`, standalone MCP Bearer rate limit and loopback `Host`/`Origin` checks, Settings session revocation and a dedicated HMAC key, limiter `Shutdown` `sync.Once`, `Retry-After` vs `Period`, `SetMetrics` mutex, sync `lastError` redaction, stopping GitHub retries when the `X-RateLimit-Reset` / `Retry-After` wait is `>= MaxDelay`, and the Hermes/Mavis leftovers from `develop` `e76776d` listed on the 1.8 plan.
+
+## 1.7.5 install, verify, and base URL
+
+**v1.7.5** is the patch cut on 2026-12-11. **v1.7.4** remains the previous tagged release (2026-12-10).
+
+| Item | Why it is in 1.7.5 | Notes |
+|------|--------------------|-------|
+| README install and verify examples | Examples still named the previous tag after the 1.7.4 cut | Pin, package, image, and verify examples name `v1.7.5`. The comparison table release label matches. |
+| `scripts/verify.sh` exact checksum match | A missing checksum line could pass on `sha256sum` implementations that accept empty input | The artifact filename must match exactly. A missing line fails. |
+| `GGHSTATS_GITHUB_API_BASE_URL` | A remote `http` API root could receive the token in cleartext | `https` is accepted for any host. `http` is accepted only for `localhost`, `127.0.0.1`, or `::1`. Invalid values fail closed in `fetch` and `serve`. |
+| `golang.org/x/net` floor `v0.65.0` | The previous floor was `v0.62.0` | Includes the `v0.64.0` fixes for GO-2026-7051 and GO-2026-7052. |
+
+Out of 1.7.5: optional cosign and the Grype digest stay on [#213](https://github.com/hrodrig/gghstats/issues/213). SMTP `skip_verify` scope, the CI patch-coverage minimum, the gocyclo threshold, and outdated modules stay on [plan-v1.8.0.md](plan-v1.8.0.md).
 
 Not defects (do not schedule): Settings session issuance without a handler-local token check — `POST /api/v1/settings/session` is wrapped in `apiMiddleware` and requires `x-api-token`. Prefer `GGHSTATS_GITHUB_TOKEN` / `GGHSTATS_MCP_TOKEN` over `--token` / `--mcp-token` as operator guidance; keep the flags. Unescaped `owner/name` in GitHub paths stays defense in depth while `NormalizeRepoFullName` and GitHub-sourced names remain the inputs. Settings cookie `Secure: true` stays independent of `X-Forwarded-Proto`.
 
