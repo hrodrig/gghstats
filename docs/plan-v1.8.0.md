@@ -1,6 +1,6 @@
 # Plan — v1.8.0
 
-**Status:** **Open** — planning; topic PRs → `develop` only. Current tagged pin is **v1.7.3**. A parked **v1.7.4** hygiene patch lives in [plan-v1.7.0.md](plan-v1.7.0.md) (hold until Thu/Fri 2026-12-10/11; ship still needs explicit OK). This band starts feature work after that hold.
+**Status:** **Open** — planning; topic PRs → `develop` only. Current pin is **v1.7.4**. The **v1.7.4** hygiene patch is recorded in [plan-v1.7.0.md](plan-v1.7.0.md). This band starts feature work after that patch.
 
 Parent: [ROADMAP.md](../ROADMAP.md) · Spec: [SPEC.md](../SPEC.md) · Prior band: [plan-v1.7.0.md](plan-v1.7.0.md).
 
@@ -31,7 +31,7 @@ These are **not** release blockers for the post-yank **1.7.x** line; track them 
 
 ## Leftovers from 2026-12-06/07 audits (not 1.7.3 blockers)
 
-**v1.7.3** stays the pin. No new P0. Items below wait for 1.8 unless they are pulled into the parked **1.7.4** patch listed in [plan-v1.7.0.md](plan-v1.7.0.md).
+**v1.7.4** is the pin. No new P0. Items below wait for 1.8 unless they were pulled into the **1.7.4** patch listed in [plan-v1.7.0.md](plan-v1.7.0.md).
 
 | Item | Status | Notes |
 |------|--------|-------|
@@ -46,7 +46,7 @@ These are **not** release blockers for the post-yank **1.7.x** line; track them 
 
 ## Leftovers from the 2026-12-10 audit (not 1.7.4)
 
-Validated against `develop` `1197789`. No confirmed critical auth bypass. Small patch items are listed on the parked **1.7.4** slice in [plan-v1.7.0.md](plan-v1.7.0.md). The rows below need a behavior choice or are quality work for this band.
+Validated against `develop` `1197789`. No confirmed critical auth bypass. Small patch items are listed on the **1.7.4** slice in [plan-v1.7.0.md](plan-v1.7.0.md). The rows below need a behavior choice or are quality work for this band.
 
 | Item | Status | Notes |
 |------|--------|-------|
@@ -66,7 +66,7 @@ Validated against `develop` `1197789`. No confirmed critical auth bypass. Small 
 
 ## Leftovers from the 2026-12-10 Hermes and Mavis audits (not 1.7.4)
 
-Validated against `develop` `e76776d`. Small SMTP and demo-shutdown fixes are listed on the parked **1.7.4** slice in [plan-v1.7.0.md](plan-v1.7.0.md). The rows below need a behavior choice, stay on **#213**, or are hygiene for this band. No new issue per finding.
+Validated against `develop` `e76776d`. Small SMTP and demo-shutdown fixes are listed on the **1.7.4** slice in [plan-v1.7.0.md](plan-v1.7.0.md). The rows below need a behavior choice, stay on **#213**, or are hygiene for this band. No new issue per finding.
 
 | Item | Status | Notes |
 |------|--------|-------|
