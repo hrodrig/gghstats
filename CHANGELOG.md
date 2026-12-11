@@ -10,6 +10,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 ### Security
 
 - **GitHub API base URL:** `GGHSTATS_GITHUB_API_BASE_URL` accepts `https` for any host, and `http` only for loopback hosts, so a remote API root cannot receive the token in cleartext.
+- **`golang.org/x/net` floor:** raise the `replace` pin from `v0.62.0` to `v0.65.0`, which includes the `v0.64.0` fixes for GO-2026-7051 and GO-2026-7052.
 
 ### Fixed
 
