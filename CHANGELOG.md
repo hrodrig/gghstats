@@ -7,6 +7,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.7.4] - 2026-12-10
+
 ### Security
 
 - **Scanner gates:** `make security` and the Security workflow run pinned gosec, staticcheck, and gitleaks in addition to govulncheck, gocyclo, and Grype.
@@ -41,8 +43,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Documentation
 
-- **`SECURITY.md` (`#224`):** operator threat model, residual auth risks, and hardening checklist. Already on `develop`; ships with the next tag (parked **1.7.4**, not before Thu/Fri 2026-12-10/11).
-- **Plans:** hold further 1.7.x cuts so **1.7.3** can settle; park 1.7.4 hygiene and 1.8 leftovers from the 2026-12-06/07 audits, plus the validated 2026-12-10 audit split between that patch and 1.8, including later low-risk sync, collector, and MCP catalog notes. The optional GitHub retry cutoff when the rate-limit wait is `>= MaxDelay` is parked for 1.8 because it changes retry behavior. Validated Hermes and Mavis findings from `develop` `e76776d` park the SMTP and demo-shutdown fixes for 1.7.4 and the remaining design and hygiene items for 1.8.
+- **`SECURITY.md` (`#224`):** operator threat model, residual auth risks, and hardening checklist.
+- **Plans:** record the 1.7.4 hygiene cut and the 1.8 leftovers from the 2026-12-06/07 audits, plus the validated 2026-12-10 audit split. The optional GitHub retry cutoff when the rate-limit wait is `>= MaxDelay` stays parked for 1.8 because it changes retry behavior. Validated Hermes and Mavis findings from `develop` `e76776d` ship the SMTP and demo-shutdown fixes in 1.7.4 and leave the remaining design and hygiene items for 1.8.
 
 ## [1.7.3] - 2026-12-05
 
@@ -886,7 +888,8 @@ Follow-up after yanked **v1.7.0**. Install this tag (or later), not `v1.7.0`.
 - Project naming and module path finalized as `gghstats` (binary, Docker image, `GGHSTATS_*` environment variables).
 - Toolchain and build base image aligned to Go **1.26.1**.
 
-[Unreleased]: https://github.com/hrodrig/gghstats/compare/v1.7.3...HEAD
+[Unreleased]: https://github.com/hrodrig/gghstats/compare/v1.7.4...HEAD
+[1.7.4]: https://github.com/hrodrig/gghstats/compare/v1.7.3...v1.7.4
 [1.7.3]: https://github.com/hrodrig/gghstats/compare/v1.7.2...v1.7.3
 [1.7.2]: https://github.com/hrodrig/gghstats/compare/v1.7.1...v1.7.2
 [1.7.1]: https://github.com/hrodrig/gghstats/compare/v1.7.0...v1.7.1
