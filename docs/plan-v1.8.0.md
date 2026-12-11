@@ -87,7 +87,7 @@ Validated against `develop` `e76776d`. Small SMTP and demo-shutdown fixes are li
 | **Inline alert secrets** | Parked | SMTP and webhook inline secret fields are accepted outside tests. Reject or warn when they are set in operator config. |
 | **SMTP `skip_verify` scope** | Parked | `skip_verify` is an operator opt-in and defaults to false. It is not limited to a lab environment. Decide whether a second explicit allow flag and a startup warning are required. |
 | **Locale cookie annotation** | Parked | The locale cookie omits `HttpOnly` because the settings UI writes it from JavaScript. The scanner branch records that exception with `#nosec G124`. |
-| **`golang.org/x/net` floor and outdated modules** | Parked | The replace floor stays `v0.62.0`. A newer module patch alone does not change the floor. Revisit with dependency updates when an advisory requires it. |
+| **`golang.org/x/net` floor and outdated modules** | Parked | The replace floor is `v0.65.0`, which includes the `v0.64.0` fixes for GO-2026-7051 and GO-2026-7052. Other outdated modules stay parked for a later dependency pass. |
 | **Patch coverage minimum in CI** | Parked | The CI job passes `-min=80`, matching `COVER_MIN_PERCENT` today. Read the Makefile value so the two gates cannot drift. |
 | **gocyclo threshold** | Parked | The project gate stays `gocyclo -over 15`. Aligning with a stricter family threshold is optional hygiene. |
 | **Supply-chain leftovers (`#213`)** | Open | Pin the Grype image by digest, and require cosign in `scripts/install.sh` and `scripts/verify.sh`. Already tracked on #213. |
